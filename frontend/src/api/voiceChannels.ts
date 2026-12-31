@@ -82,6 +82,7 @@ export type VoiceEndReason =
   | "access" // you can't be in this channel any more
   | "voice_off" // voice was turned off for the server or for you
   | "deleted" // the channel was deleted
+  | "call" // you started or answered a call
   | "lost"; // the server lost track of this connection
 
 export type VoiceServerEvent =

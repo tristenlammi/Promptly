@@ -4,7 +4,7 @@
  * phone.
  */
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRightLeft, Bell, BellOff, Camera, ChevronRight, FileText, House, LogOut, MessageCircle, Phone, Pin, Play, Plus, Search as SearchIcon, Smile, Trash2, UserCheck, UserMinus, UserPlus, UserX, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Bell, BellOff, Camera, ChevronRight, FileText, House, LogOut, MessageCircle, Phone, Pin, Play, Plus, Search as SearchIcon, Smile, Trash2, UserCheck, UserMinus, UserPlus, UserX, Video, Volume2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -74,6 +74,7 @@ export function Info({
   onJump,
   onPlan,
   onTopic,
+  onVoice,
   canCall,
 }: {
   b: Bootstrap;
@@ -88,12 +89,14 @@ export function Info({
   onPlan: () => void;
   /** Whoever looks after the group can make topics. */
   onTopic?: () => void;
+  /** Make a voice room: only for who may. */
+  onVoice?: () => void;
   canCall: boolean;
 }) {
   if (view === "search") return <SearchView b={b} room={room} onBack={() => onView("all")} onJump={onJump} onPhoto={onPhoto} />;
   if (view === "photos") return <MediaView b={b} room={room} onBack={() => onView("all")} onPhoto={onPhoto} onJump={onJump} />;
   if (chat.rooms.some(isOutside)) return <About {...{ b, chat, room, onView, onClose, onPhoto, onJump }} />;
-  return <Main {...{ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic, canCall }} />;
+  return <Main {...{ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic, onVoice, canCall }} />;
 }
 
 export function Head({ title, onBack, onClose }: { title?: string; onBack?: () => void; onClose?: () => void }) {
@@ -118,7 +121,7 @@ export function Part({ title, action, children }: { title: string; action?: Reac
   );
 }
 
-function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic, canCall }: Omit<Parameters<typeof Info>[0], "view">) {
+function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic, onVoice, canCall }: Omit<Parameters<typeof Info>[0], "view">) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const group = chat.group;
@@ -280,6 +283,7 @@ function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic
       <Part title="This chat">
         {!group && other && <ListRow leading={<UserAvatar user={other} size={24} />} title={`Their page`} trailing={<ChevronRight className="h-4 w-4" />} to={personUserPath(other.id)} className="-mx-3" />}
         {onTopic && !topic && <ListRow leading={<Plus className="h-5 w-5" />} title="Make a topic" subtitle="A side room for one thing" onClick={onTopic} className="-mx-3" />}
+        {onVoice && !topic && <ListRow leading={<Volume2 className="h-5 w-5" />} title="Make a voice room" subtitle="A place to talk, you go in and out" onClick={onVoice} className="-mx-3" />}
         {group && !topic && <PorchLink group={group} title={chat.title} />}
         {group && !topic && (boss || !!group.emojis?.length) && <ListRow leading={<Smile className="h-5 w-5" />} title="Emoji of your own" subtitle={group.emojis?.length ? `${group.emojis.length} so far` : undefined} onClick={() => setEmoji(true)} className="-mx-3" />}
         {!topic && <ListRow leading={<Pin className="h-5 w-5" />} title={chat.pinned ? "Take it off the top" : "Keep it at the top"} onClick={() => void setPinned(qc, chat, !chat.pinned)} className="-mx-3" />}
@@ -691,6 +695,18 @@ export async function newTopic(group: Space): Promise<Room | null> {
     return await roomsApi.createRoom(group.id, { name: name.slice(0, 80) });
   } catch (err) {
     toast.error(apiErrorMessage(err, "The topic couldn't be made. Try again."));
+    return null;
+  }
+}
+
+/** A place to talk: it's always there, and you go in and out. */
+export async function newVoiceRoom(group: Space): Promise<Room | null> {
+  const name = await promptText({ title: "New voice room", message: "A place to talk that's always there. Anyone in the group can go in and out, and nobody's phone rings.", label: "Name", placeholder: "Lounge", confirmLabel: "Make it" });
+  if (!name) return null;
+  try {
+    return await roomsApi.createRoom(group.id, { name: name.slice(0, 80), kind: "voice" });
+  } catch (err) {
+    toast.error(apiErrorMessage(err, "The voice room couldn't be made. Try again."));
     return null;
   }
 }

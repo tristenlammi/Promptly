@@ -9,7 +9,7 @@ import { useEffect, useMemo } from "react";
 
 import { roomsApi, type Bootstrap, type Room, type RoomUser, type Space } from "@/api/rooms";
 import type { VoiceMember } from "@/api/voiceChannels";
-import { BOOTSTRAP_KEY } from "@/rooms/cache";
+import { BOOTSTRAP_KEY, userName } from "@/rooms/cache";
 import { useAuthStore } from "@/store/authStore";
 
 import { seedVoiceChannels } from "../voice/liveEvents";
@@ -67,7 +67,8 @@ export function userOf(b: Bootstrap | undefined, id: string): RoomUser | undefin
 }
 
 export function nameOf(b: Bootstrap | undefined, id: string): string {
-  return b?.users[id]?.username ?? "Someone";
+  // What you call them, as everywhere in Rooms.
+  return userName(b?.users, id);
 }
 
 const NO_MEMBERS: VoiceMember[] = [];
@@ -99,6 +100,9 @@ export function useSpeaking(roomId: string | null | undefined, userId: string): 
   const meId = useAuthStore((s) => s.user?.id);
   return useVoiceStore((s) => {
     if (!roomId) return false;
+    // The word that they're muted can come before the word that they stopped.
+    const m = s.channels[roomId]?.find((x) => x.user_id === userId);
+    if (m && (m.muted || m.deafened || m.server_muted) && userId !== meId) return false;
     const here = s.roomId === roomId && s.status === "connected";
     if (here) {
       if (userId === meId && !s.remote) return s.speaking && !s.muted && !s.deafened && !s.serverMuted;

@@ -163,16 +163,9 @@ async def world(client, db, **voice_kw) -> World:
 
 
 async def new_channel(client, w, name):
-    """Straight in the database: groups call instead, so nobody can make a
-    voice room any more. What was there keeps working for old apps."""
-    from app.database import SessionLocal
-    from app.rooms.models import Room
-
-    async with SessionLocal() as db:
-        room = Room(space_id=uuid.UUID(w.space), kind="voice", name=name, position=9, created_by=w.owner.id)
-        db.add(room)
-        await db.commit()
-        return {"id": str(room.id), "name": name}
+    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": name, "kind": "voice"})
+    assert r.status_code == 201, r.text
+    return r.json()
 
 
 async def join(client, user, room_id, device="web", expect=200):
@@ -256,15 +249,120 @@ async def test_channels_are_rooms_and_bootstrap_shows_who_is_in(client, db, lk, 
     me = (await client.get("/api/rooms/bootstrap", headers=bearer(w.sam))).json()["voice_me"]
     assert me["room_id"] == w.lounge and me["session_id"] == j["session_id"] and me["device"] == "web"
 
-    # A voice channel's text chat is the room's normal message list.
-    r = await client.post(f"/api/rooms/rooms/{w.lounge}/messages", headers=bearer(w.jo), json={"body": "brb"})
-    assert r.status_code == 201
-
-    # Nobody adds one any more: a group's call took their place.
-    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": "Mine", "kind": "voice"})
-    assert r.status_code == 400 and "start a call" in r.json()["detail"]
     r = await client.patch(f"/api/rooms/rooms/{w.lounge}", headers=bearer(w.owner), json={"name": "Big  Lounge"})
     assert r.json()["name"] == "Big Lounge"
+
+
+async def test_who_manages_the_group_makes_and_keeps_voice_rooms(client, db, lk, events):
+    from app.rooms import groups
+
+    w = await world(client, db)
+    path = f"/api/rooms/spaces/{w.space}/rooms"
+
+    async def make(user, name, kind="voice"):
+        return await client.post(path, headers=bearer(user), json={"name": name, "kind": kind})
+
+    assert (await make(w.sam, "Den")).status_code == 403
+    assert (await make(w.outsider, "Den")).status_code == 404
+    events.clear()
+    r = await make(w.admin, "  The   Den ")
+    assert r.status_code == 201 and r.json()["name"] == "The Den" and r.json()["voice"]["quality"] == "good"
+    den = r.json()["id"]
+    # Everybody's page gets it at once, and the chat says who made it (not as news).
+    assert {u for to, e in of_type(events, "room") if e["room"]["id"] == den for u in to} == {str(x.id) for x in (w.owner, w.admin, w.sam, w.jo)}
+    said = (await client.get(f"/api/rooms/rooms/{w.general}/messages", headers=bearer(w.jo))).json()["messages"][-1]
+    assert said["meta"]["who"] == {"act": "voice", "by": str(w.admin.id), "people": [], "text": "The Den"}
+    assert said["body"].endswith("made the voice room The Den")
+    # One name once among voice rooms; a topic may be called the same.
+    assert (await make(w.owner, "the den")).status_code == 409
+    assert (await make(w.owner, "The Den", "text")).status_code == 201
+    assert (await client.patch(f"/api/rooms/rooms/{den}", headers=bearer(w.owner), json={"name": "lounge"})).status_code == 409
+    assert (await make(w.owner, "Den", "video")).status_code == 422
+    # Renamed, put in another place, and only by those who manage it.
+    assert (await client.patch(f"/api/rooms/rooms/{den}", headers=bearer(w.jo), json={"name": "Mine"})).status_code == 403
+    r = await client.patch(f"/api/rooms/rooms/{den}", headers=bearer(w.admin), json={"name": "Study", "position": 1})
+    assert (r.json()["name"], r.json()["position"]) == ("Study", 1)
+    # Removed: whoever is in it is out. Back for a moment.
+    await join(client, w.sam, den)
+    assert (await client.delete(f"/api/rooms/rooms/{den}", headers=bearer(w.sam))).status_code == 403
+    assert (await client.delete(f"/api/rooms/rooms/{den}", headers=bearer(w.admin))).status_code == 204
+    assert await where(w.sam) is None
+    await join(client, w.sam, den, expect=404)
+    assert (await client.post(f"/api/rooms/rooms/{den}/restore", headers=bearer(w.admin))).status_code == 200
+    await join(client, w.sam, den)
+    # Its own cap, apart from the topics'.
+    for i in range(groups.MAX_VOICE_ROOMS - 3):
+        assert (await make(w.owner, f"v{i}")).status_code == 201
+    r = await make(w.owner, "one more")
+    assert r.status_code == 409 and "10 voice rooms" in r.json()["detail"]
+    assert (await make(w.owner, "one more", "text")).status_code == 201
+
+
+async def test_no_voice_room_while_calls_are_off(client, db, lk):
+    w = await world(client, db)
+    await voice_on(db, calls_enabled=False)
+    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": "Den", "kind": "voice"})
+    assert r.status_code == 403 and "Calls are off" in r.json()["detail"]
+    # An address to one opens the group's chat meanwhile.
+    async def leads():
+        return (await client.get(f"/api/rooms/rooms/{w.lounge}/where", headers=bearer(w.sam))).json()["room_id"]
+
+    assert await leads() == w.general
+    await voice_on(db)
+    assert await leads() == w.lounge
+    assert (await client.get(f"/api/rooms/rooms/{w.lounge}/where", headers=bearer(w.outsider))).status_code == 404
+
+
+async def test_a_voice_room_is_never_a_chat(client, db, lk):
+    """Nobody writes in one, sends something to it or finds it among chats,
+    even if a message got into it somehow."""
+    from app.rooms import core
+    from app.rooms.models import Room, RoomMessage
+
+    w = await world(client, db)
+    topic = (await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": "Trips"})).json()["id"]
+    hi = (await client.post(f"/api/rooms/rooms/{w.general}/messages", headers=bearer(w.sam), json={"body": "climbing saturday"})).json()["id"]
+    h = bearer(w.jo)
+    for method, path, body in (
+        ("get", f"/api/rooms/rooms/{w.lounge}/messages", None),
+        ("post", f"/api/rooms/rooms/{w.lounge}/messages", {"body": "brb"}),
+        ("post", f"/api/rooms/messages/{hi}/forward", {"room_ids": [w.lounge]}),
+        ("post", f"/api/rooms/rooms/{w.lounge}/camera-ticket", {}),
+        ("patch", f"/api/rooms/rooms/{w.lounge}/me", {"pinned": True}),
+        ("get", f"/api/rooms/rooms/{w.lounge}/media?kind=photos", None),
+        ("get", f"/api/rooms/find?q=climbing&room_id={w.lounge}", None),
+        ("post", "/api/calls", {"room_id": w.lounge, "media": "audio"}),
+    ):
+        r = await getattr(client, method)(path, headers=h, **({"json": body} if body is not None else {}))
+        assert r.status_code == 404, (path, r.status_code, r.text)
+
+    news = await core.unread_total(db, w.jo.id)
+    room = await db.get(Room, uuid.UUID(w.lounge))
+    room.last_seq, room.last_message_at = 1, datetime.now(timezone.utc)
+    db.add(RoomMessage(room_id=room.id, seq=1, author_id=w.sam.id, body="climbing ghost?"))
+    await db.commit()
+    assert set(await core.visible_room_ids(db, w.jo.id)) == {uuid.UUID(w.general), uuid.UUID(topic)}
+    assert w.lounge not in {str(r.id) for r, _level, _n in await core.unread_rooms(db, w.jo.id, outside=True)}
+    found = (await client.get("/api/rooms/find?q=climbing", headers=h)).json()["messages"]
+    assert [m["message"]["body"] for m in found] == ["climbing saturday"]
+    assert await core.unread_total(db, w.jo.id) == news
+
+
+async def test_one_place_at_a_time_a_call_and_a_voice_room(client, db, lk, events):
+    """The group's call and its voice rooms: going into one takes you out of
+    the other, and says so to your own pages."""
+    w = await world(client, db)
+    await join(client, w.sam, w.lounge)
+    await join(client, w.jo, w.lounge)
+    events.clear()
+    cid = await group_call(client, w.sam, w.general)
+    assert await where(w.sam) is None and set(await in_room(w.lounge)) == {str(w.jo.id)}
+    ((to, end),) = of_type(events, "voice_disconnected")
+    assert to == {str(w.sam.id)} and end["reason"] == "call"
+    await join(client, w.sam, w.lounge)
+    assert set(await in_room(w.lounge)) == {str(w.sam.id), str(w.jo.id)}
+    live = (await client.get("/api/calls/live", headers=bearer(w.jo))).json()
+    assert not [c for c in (live["calls"] if isinstance(live, dict) else live) if c["id"] == cid and str(w.sam.id) in c["in_call"]]
 
 
 async def test_not_found_for_anyone_who_cant_see(client, db, lk):

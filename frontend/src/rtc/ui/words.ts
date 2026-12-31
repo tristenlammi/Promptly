@@ -1,7 +1,7 @@
 /**
  * Plain words for voice: every problem kind, every way a session ends,
- * and the small labels the voice UI repeats. One place, so the panel, the
- * channel view and the toasts all say the same thing.
+ * and the small labels the voice UI repeats. One place, so the room's page
+ * and the toasts say the same thing.
  */
 import type { VoiceQuality } from "@/api/voiceChannels";
 
@@ -16,9 +16,9 @@ export interface ProblemWords {
   permissionHelp: boolean;
 }
 
-/** What went wrong, for a person. ``channel`` is the channel's name when known. */
+/** What went wrong, for a person. ``channel`` is the room's name when known. */
 export function problemWords(p: VoiceProblem, channel?: string | null): ProblemWords {
-  const ch = channel || "the channel";
+  const ch = channel || "the voice room";
   switch (p.kind) {
     case "mic-denied":
       return {
@@ -28,20 +28,20 @@ export function problemWords(p: VoiceProblem, channel?: string | null): ProblemW
         permissionHelp: true,
       };
     case "mic-missing":
-      return { title: "No microphone found", text: "Plug one in, or pick another in Voice & video settings. You can still listen.", retry: false, permissionHelp: false };
+      return { title: "No microphone found", text: "Plug one in, or pick another under Microphone and sound. You can still listen.", retry: false, permissionHelp: false };
     case "mic-failed":
       return {
         title: "Your microphone didn't start",
-        text: "Another app may be using it. Close it, or pick another microphone in Voice & video settings.",
+        text: "Another app may be using it. Close it, or pick another under Microphone and sound.",
         retry: false,
         permissionHelp: false,
       };
     case "full":
-      return { title: `${ch} is full`, text: "Try again when someone leaves, or ask an admin to raise the limit.", retry: true, permissionHelp: false };
+      return { title: `${ch} is full`, text: "Try again when someone leaves, or ask whoever looks after the group to make room.", retry: true, permissionHelp: false };
     case "forbidden":
-      return { title: "You can't join this channel", text: p.message || `Only admins can join ${ch}.`, retry: false, permissionHelp: false };
+      return { title: "You can't go in there", text: p.message || `Only the people who look after the group can go into ${ch}.`, retry: false, permissionHelp: false };
     case "unavailable":
-      return { title: "Voice isn't available", text: "The channel is gone, or voice is turned off for you on this server.", retry: false, permissionHelp: false };
+      return { title: "Voice isn't available", text: "The room is gone, or calls are off for you.", retry: false, permissionHelp: false };
     case "connect-failed":
       return {
         title: "Couldn't connect to voice",
@@ -52,9 +52,9 @@ export function problemWords(p: VoiceProblem, channel?: string | null): ProblemW
     case "camera-denied":
       return { title: "Promptly can't use your camera", text: "Your browser blocked it. Allow the camera for this site, then try again.", retry: false, permissionHelp: true };
     case "camera-failed":
-      return { title: "Your camera didn't start", text: "Another app may be using it, or there's no camera. Pick another in Voice & video settings.", retry: false, permissionHelp: false };
+      return { title: "Your camera didn't start", text: "Another app may be using it, or there's no camera. Pick another under Microphone and sound.", retry: false, permissionHelp: false };
     case "screen-failed":
-      return { title: "Couldn't go live", text: "Your browser couldn't share that. Try again, or pick another screen, window or tab.", retry: false, permissionHelp: false };
+      return { title: "Your screen couldn't be shared", text: "Your browser couldn't share that. Try again, or pick another screen, window or tab.", retry: false, permissionHelp: false };
     case "app-failed":
       return {
         title: "The Promptly app didn't pick up",
@@ -74,15 +74,15 @@ export function permissionSteps(): string {
   return "Click the icon left of the address, then set Microphone (and Camera) to Allow, and reload.";
 }
 
-/** Why you're out of a channel (the "ended" notice). */
+/** Why you're out of a voice room (the "ended" notice). */
 export function endWords(reason: VoiceEndKind, channel: string, by?: string | null): string {
   switch (reason) {
     case "admin":
-      return by ? `${by} disconnected you from ${channel}.` : `You were disconnected from ${channel} by an admin.`;
+      return by ? `${by} took you out of ${channel}.` : `You were taken out of ${channel}.`;
     case "alone":
       return `You left ${channel} because you were on your own for a while.`;
     case "replaced":
-      return `You joined voice somewhere else, so you left ${channel} here.`;
+      return `You're talking somewhere else now, so you left ${channel} here.`;
     case "left":
       return `You left ${channel} from another window or device.`;
     case "moved":
@@ -90,7 +90,9 @@ export function endWords(reason: VoiceEndKind, channel: string, by?: string | nu
     case "access":
       return `You can't be in ${channel} any more.`;
     case "voice_off":
-      return "Voice was turned off for you on this server.";
+      return "Calls were turned off for you.";
+    case "call":
+      return `You left ${channel} for the call.`;
     case "deleted":
       return `${channel} was deleted.`;
     case "connection":
@@ -103,10 +105,10 @@ export function endWords(reason: VoiceEndKind, channel: string, by?: string | nu
 }
 
 export const QUALITY_WORDS: Record<VoiceQuality, { label: string; detail: string }> = {
-  standard: { label: "Standard", detail: "32 kbps · lightest on data" },
-  good: { label: "Good", detail: "64 kbps · the usual" },
-  high: { label: "High", detail: "96 kbps · clearer voices" },
-  music: { label: "Music", detail: "128 kbps stereo · for listening together" },
+  standard: { label: "Standard", detail: "Lightest on data" },
+  good: { label: "Good", detail: "The usual" },
+  high: { label: "High", detail: "Clearer voices" },
+  music: { label: "Music", detail: "In stereo, for listening together" },
 };
 
 /** "Sam", "Sam and Jo", "Sam, Jo and 2 others". */

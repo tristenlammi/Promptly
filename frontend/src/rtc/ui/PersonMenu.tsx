@@ -1,8 +1,8 @@
 /**
- * Someone's menu in a voice channel (right-click, click, or long-press
- * them): their volume for you (0–200%), Mute for me, and for the space's
- * admins Mute / Deafen for everyone, Move to another channel and
- * Disconnect; Message opens your conversation with them.
+ * Someone's menu in a voice room (right-click, click, or long-press
+ * them): their volume for you (0–200%), Mute for me, and for who looks after
+ * the group Mute and sound off for everyone, Move to another room and Take
+ * them out; Write to them opens your conversation.
  */
 import { ArrowRightLeft, HeadphoneOff, MessageSquare, MicOff, PhoneOff, Settings, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
@@ -88,7 +88,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
             {name}
             {me && <span className="font-normal text-[var(--text-muted)]"> (you)</span>}
           </p>
-          {(role === "owner" || role === "admin") && <p className="text-xs capitalize text-[var(--text-muted)]">Space {role}</p>}
+          {(role === "owner" || role === "admin") && <p className="text-xs text-[var(--text-muted)]">Looks after the group</p>}
         </div>
       </div>
 
@@ -138,7 +138,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
       {mod && m && (
         <>
           <div className="mx-2 my-1 border-t border-[var(--border)]" />
-          <p className="px-2.5 pb-0.5 pt-1 text-xs font-semibold text-[var(--text-muted)]">Admin</p>
+          <p className="px-2.5 pb-0.5 pt-1 text-xs font-semibold text-[var(--text-muted)]">For everyone</p>
           <button
             type="button"
             aria-pressed={m.server_muted}
@@ -147,13 +147,13 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
             onClick={() =>
               void run(
                 () => voiceApi.moderate(roomId, userId, { server_mute: !m.server_muted }),
-                m.server_muted ? `${name} can talk again.` : `${name} is muted for everyone.`,
+                m.server_muted ? `${name} can talk again.` : `Nobody hears ${name} now.`,
                 "Couldn't change that.",
               )
             }
           >
             <MicOff className={cn("h-4 w-4", m.server_muted ? "text-[var(--danger)]" : "text-[var(--text-muted)]")} />
-            <span className="flex-1">{m.server_muted ? "Unmute for everyone" : "Mute for everyone"}</span>
+            <span className="flex-1">{m.server_muted ? "Let them talk again" : "Mute them"}</span>
           </button>
           <button
             type="button"
@@ -163,13 +163,13 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
             onClick={() =>
               void run(
                 () => voiceApi.moderate(roomId, userId, { server_deafen: !m.server_deafened }),
-                m.server_deafened ? `${name} can hear again.` : `${name} is deafened for everyone.`,
+                m.server_deafened ? `${name} can hear again.` : `${name} hears nothing now.`,
                 "Couldn't change that.",
               )
             }
           >
             <HeadphoneOff className={cn("h-4 w-4", m.server_deafened ? "text-[var(--danger)]" : "text-[var(--text-muted)]")} />
-            <span className="flex-1">{m.server_deafened ? "Undeafen for everyone" : "Deafen for everyone"}</span>
+            <span className="flex-1">{m.server_deafened ? "Turn their sound on" : "Turn their sound off"}</span>
           </button>
           {otherChannels.length > 0 && (
             <>
@@ -200,10 +200,10 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
               type="button"
               disabled={busy}
               className={cn(item, "text-[var(--danger)]")}
-              onClick={() => void run(() => voiceApi.disconnect(roomId, userId), `${name} was disconnected.`, "Couldn't disconnect them.")}
+              onClick={() => void run(() => voiceApi.disconnect(roomId, userId), `${name} is out.`, "That didn't work. Try again.")}
             >
               <PhoneOff className="h-4 w-4" />
-              <span className="flex-1">Disconnect</span>
+              <span className="flex-1">Take them out</span>
             </button>
           )}
         </>
@@ -220,7 +220,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
           }}
         >
           <Settings className="h-4 w-4 text-[var(--text-muted)]" />
-          <span className="flex-1">Voice &amp; video settings</span>
+          <span className="flex-1">Microphone and sound</span>
         </button>
       ) : (
         <button
@@ -239,7 +239,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
           }
         >
           <MessageSquare className="h-4 w-4 text-[var(--text-muted)]" />
-          <span className="flex-1">Message</span>
+          <span className="flex-1">Write to them</span>
         </button>
       )}
     </div>

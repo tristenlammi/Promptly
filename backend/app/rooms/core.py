@@ -36,6 +36,8 @@ ROLES = ("owner", "admin", "member")
 NOTIFY = ("all", "mentions", "none")
 # A chat from another app (``app/bridges``).
 OUTSIDE = "bridge"
+# A place in a group to talk, not to write (``app/calls/voice.py``).
+VOICE = "voice"
 
 
 async def _outside_on(db: AsyncSession) -> bool:
@@ -79,12 +81,14 @@ def is_admin(m: RoomSpaceMember | None) -> bool:
     return m is not None and m.role in ("owner", "admin")
 
 
-async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: bool = False, outside: bool = False) -> tuple[Room, RoomSpaceMember | None]:
+async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: bool = False, outside: bool = False, voice: bool = False) -> tuple[Room, RoomSpaceMember | None]:
     """The room and, for a space room, your membership of its space.
 
     A chat from another app isn't there unless the caller says ``outside``:
     only Rooms' own pages do. Everything else that uses rooms (Calendar,
-    calls, the AI's tools) can't reach one, without having to know of them."""
+    calls, the AI's tools) can't reach one, without having to know of them.
+    The same goes for a voice room (``voice``): people talk in it, nobody
+    writes, so nothing that reads or sends messages finds one."""
     q = select(Room).where(Room.id == room_id)
     if lock:
         q = q.with_for_update()
@@ -92,6 +96,8 @@ async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: b
     if room is None or room.archived_at is not None:
         raise not_found()
     if room.kind == OUTSIDE and not (outside and await _outside_on(db)):
+        raise not_found()
+    if room.kind == VOICE and not voice:
         raise not_found()
     if room.space_id is not None:
         sm = await space_member(db, room.space_id, user.id)
@@ -174,11 +180,12 @@ async def tell(db: AsyncSession, room: Room, event: dict, seq: int, *, only: Ite
 
 
 async def group_room_ids(db: AsyncSession, room: Room) -> list[uuid.UUID]:
-    """A chat and its topics (a topic or a conversation of two: itself)."""
+    """A chat and its topics (a topic or a conversation of two: itself). Voice
+    rooms have no messages."""
     space = await db.get(RoomSpace, room.space_id) if room.space_id else None
     if space is None or space.main_room_id != room.id:
         return [room.id]
-    return list((await db.execute(select(Room.id).where(Room.space_id == space.id, Room.archived_at.is_(None)))).scalars())
+    return list((await db.execute(select(Room.id).where(Room.space_id == space.id, Room.archived_at.is_(None), Room.kind != VOICE))).scalars())
 
 
 async def main_room_ids(db: AsyncSession, space_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
@@ -201,9 +208,10 @@ async def my_state(db: AsyncSession, room_id: uuid.UUID, user_id: uuid.UUID) -> 
 
 
 async def visible_room_ids(db: AsyncSession, user_id: uuid.UUID, *, outside: bool = False) -> list[uuid.UUID]:
-    """Your chats. Those from other apps only for a caller that says so."""
+    """Your chats (a voice room isn't one). Those from other apps only for a
+    caller that says so."""
     spaces = select(RoomSpaceMember.space_id).where(RoomSpaceMember.user_id == user_id)
-    a = select(Room.id).where(Room.space_id.in_(spaces), Room.archived_at.is_(None))
+    a = select(Room.id).where(Room.space_id.in_(spaces), Room.archived_at.is_(None), Room.kind != VOICE)
     b = select(Room.id).join(RoomMember, RoomMember.room_id == Room.id).where(Room.space_id.is_(None), Room.archived_at.is_(None), RoomMember.user_id == user_id)
     if not (outside and await _outside_on(db)):
         b = b.where(Room.kind != OUTSIDE)
@@ -519,7 +527,7 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
                 i_blocked.add(b.blocked_id)
             else:
                 blocked_me.add(b.blocker_id)
-    # Voice channels (Calls): their settings ride along with the room.
+    # Voice rooms (Calls): their settings ride along with the room.
     voice_ids = [r.id for r in rooms if r.kind == "voice"]
     voice_settings: dict = {}
     if voice_ids:
@@ -691,7 +699,7 @@ async def unread_rooms(db: AsyncSession, user_id: uuid.UUID, *, outside: bool = 
         for sm in (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.user_id == user_id))).scalars()
     }
     states = {m.room_id: m for m in (await db.execute(select(RoomMember).where(RoomMember.user_id == user_id))).scalars()}
-    q = select(Room).where(Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_(list(states))), Room.archived_at.is_(None))
+    q = select(Room).where(Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_(list(states))), Room.archived_at.is_(None), Room.kind != VOICE)
     if not (outside and await _outside_on(db)):
         q = q.where(Room.kind != OUTSIDE)
     elif await _own_mode(db, user_id) != "show":

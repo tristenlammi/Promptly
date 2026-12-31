@@ -1,11 +1,11 @@
 /**
  * Voice, app-wide (mounted once, signed in): the sheets and menus any
  * voice button opens, every prompt and message (Still there?, problems,
- * moved, ended, the noise-filter fallback, the first-time tip), and
+ * moved, ended, the noise-filter fallback), and
  * rejoining your channel after a page reload.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Headphones, Mic, Settings, X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -20,7 +20,7 @@ import { toast } from "@/store/toastStore";
 import { fallbackWords } from "../audio/engines";
 import { voice, voiceEngine } from "../voice/actions";
 import { forgetAndroidVoiceApp, hasAndroidVoiceApp, onNoApp } from "../voice/androidApp";
-import { useVoice, useVoiceSettings } from "../voice/hooks";
+import { useVoice } from "../voice/hooks";
 import { useVoiceLevels, useVoiceStore } from "../voice/store";
 import { VOICE_ACCENT_STYLE } from "./bits";
 import { findChannel, nameOf } from "./directory";
@@ -28,7 +28,7 @@ import { GoLiveSheet } from "./GoLiveSheet";
 import { PersonMenu } from "./PersonMenu";
 import { joinVoice, useVoiceUi } from "./uiStore";
 import { VoiceSettingsSheet } from "./VoiceSettings";
-import { endWords, permissionSteps, problemWords, SHORTCUTS } from "./words";
+import { endWords, permissionSteps, problemWords } from "./words";
 
 const REJOIN_KEY = "promptly.voice.rejoin";
 const REJOIN_WITHIN_MS = 60_000;
@@ -49,7 +49,6 @@ export function VoiceRoot() {
       <PersonMenu />
       <StillThere />
       <ProblemCard />
-      <FirstTimeTip />
     </>
   );
 }
@@ -128,7 +127,7 @@ function useAndroidApp() {
 }
 
 function channelName(qc: ReturnType<typeof useQueryClient>, roomId: string | null | undefined): string {
-  return findChannel(qc.getQueryData<Bootstrap>(BOOTSTRAP_KEY), roomId)?.room.name ?? "the voice channel";
+  return findChannel(qc.getQueryData<Bootstrap>(BOOTSTRAP_KEY), roomId)?.room.name ?? "the voice room";
 }
 
 /** Moved, ended and the noise-filter fallback, as toasts. */
@@ -170,7 +169,7 @@ function StillThere() {
     // The browser tab may be in the background: say it out loud too.
     try {
       if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
-        new Notification("Still there?", { body: "You're alone in a voice channel. Answer or you'll be disconnected.", tag: "voice-still-there" });
+        new Notification("Still there?", { body: "You're alone in a voice room. Answer, or you'll be out of it.", tag: "voice-still-there" });
       }
     } catch {
       /* no notification */
@@ -198,7 +197,7 @@ function StillThere() {
       }
     >
       <p className="text-sm text-[var(--text)]" data-testid="still-there">
-        You've been on your own in {ch} for a while. To save battery and data, you'll be disconnected in{" "}
+        You've been on your own in {ch} for a while. To save battery and data, you'll be out of it in{" "}
         <b className="tabular-nums">
           {mm}:{ss}
         </b>{" "}
@@ -293,60 +292,6 @@ function ProblemCard() {
         <button type="button" aria-label="Dismiss" onClick={() => void voice.dismissProblem()} className="-m-1 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--hover)]">
           <X className="h-4 w-4" />
         </button>
-      </div>
-    </div>
-  );
-}
-
-/** Once, the first time you're in voice: where Mute, Deafen and settings are. */
-function FirstTimeTip() {
-  const { status } = useVoice((s) => ({ status: s.status }));
-  const { prefs } = useVoiceSettings();
-  const openSettings = useVoiceUi((s) => s.openSettings);
-  const [dismissed, setDismissed] = useState(false);
-  // Not over the developer harness (it has its own controls).
-  if (prefs.tips_seen || dismissed || status !== "connected" || window.location.pathname.startsWith("/dev/")) return null;
-  const done = () => {
-    setDismissed(true);
-    void voice.updatePrefs({ tips_seen: true });
-  };
-  return (
-    <div
-      role="dialog"
-      aria-label="You're in voice"
-      style={VOICE_ACCENT_STYLE}
-      className="fixed bottom-[calc(16px+var(--dock-room,0px))] left-1/2 z-[85] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] md:left-auto md:right-4 md:translate-x-0"
-      data-testid="voice-tip"
-    >
-      <p className="text-sm font-semibold text-[var(--text)]">You're in voice</p>
-      <ul className="mt-2 flex flex-col gap-1.5 text-xs text-[var(--text-muted)]">
-        <li className="flex items-center gap-2">
-          <Mic className="h-3.5 w-3.5 shrink-0" /> Mute your mic with the microphone button, or{" "}
-          <kbd className="rounded border border-[var(--border)] px-1 font-mono">{SHORTCUTS.mute}</kbd>
-        </li>
-        <li className="flex items-center gap-2">
-          <Headphones className="h-3.5 w-3.5 shrink-0" /> Deafen to hear nothing, or{" "}
-          <kbd className="rounded border border-[var(--border)] px-1 font-mono">{SHORTCUTS.deafen}</kbd>
-        </li>
-        <li className="flex items-center gap-2">
-          <Settings className="h-3.5 w-3.5 shrink-0" /> Microphone, noise filter and push to talk are in Voice &amp; video settings
-        </li>
-        <li>The voice panel stays with you on every page, so you can keep talking while you do other things.</li>
-      </ul>
-      <div className="mt-3 flex justify-end gap-2">
-        <ItemButton
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            done();
-            openSettings();
-          }}
-        >
-          Open settings
-        </ItemButton>
-        <ItemButton size="sm" variant="primary" onClick={done}>
-          Got it
-        </ItemButton>
       </div>
     </div>
   );

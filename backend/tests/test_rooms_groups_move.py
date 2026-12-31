@@ -267,6 +267,33 @@ async def test_which_room_becomes_the_main_chat(db, folk):
     assert (await db.get(RoomSpace, c)).main_room_id == typed
 
 
+async def test_voice_rooms_come_back_beside_the_chats(db, folk):
+    """0663: those put away by the move, and only those."""
+    spec = importlib.util.spec_from_file_location("m0663", next((Path(__file__).resolve().parent.parent / "alembic" / "versions").glob("*0663_voice_rooms_back.py")))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ann, bob, *_ = folk
+    now = datetime.now(timezone.utc)
+    fam = await space(db, "Family", ann, bob)
+    general = await room(db, fam, said=[(ann, "a")])
+    lounge = await room(db, fam, "movie-night", kind="voice", position=1)
+    den = await room(db, fam, "The Den", kind="voice", position=2, said=[(bob, "link")])
+    await run_move(db)
+    binned = await room(db, fam, "Gone", kind="voice", archived_at=now, removed_at=now)  # somebody removed it
+    old = await room(db, fam, "Old topic", archived_at=now)
+    before = {u: await sees_now(db, u) for u in (ann, bob)}
+    for _ in range(2):
+        await db.execute(text(mod.BACK))
+        await db.commit()
+        db.expire_all()
+        r = await db.get(Room, lounge)
+        assert (r.kind, r.name, r.archived_at, r.last_seq) == ("voice", "Movie night", None, 0)
+        assert (await db.get(Room, den)).kind == "text"
+        assert None not in [(await db.get(Room, x)).archived_at for x in (binned, old)]
+        assert (await db.get(RoomSpace, fam)).main_room_id == general
+        assert {u: await sees_now(db, u) for u in (ann, bob)} == before
+
+
 async def test_somebody_who_can_sign_in_manages_every_group(db, folk):
     """The owner deleted their account, or an admin switched it off."""
     ann, bob, cat, dan, _eve = folk

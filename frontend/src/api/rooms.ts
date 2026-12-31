@@ -411,7 +411,7 @@ export function liveOf(m: { meta: Record<string, unknown> | null }): LiveMeta | 
 
 /** A line about the group itself (``meta.who``), to write with your names. */
 export interface GroupLine {
-  act: "started" | "added" | "left" | "removed" | "renamed" | "picture" | "topic";
+  act: "started" | "added" | "left" | "removed" | "renamed" | "picture" | "topic" | "voice";
   by: string;
   people: string[];
   text: string;

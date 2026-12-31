@@ -121,8 +121,8 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
                 "emojis": emojis.get(s.id, []),
             }
         )
-    # Voice channels (Calls): who's in each right now, and where you are.
-    # Voice off for the server or for you: channels show without people.
+    # Voice rooms (Calls): who's in each right now, and where you are. Voice
+    # off for the server or for you: the page shows none of them.
     from app.calls import access as calls_access
     from app.calls import voice as calls_voice
 
@@ -210,14 +210,18 @@ async def people(q: str = "", db: AsyncSession = Depends(get_db), user: User = D
 
 @router.get("/rooms/{room_id}/where")
 async def where_is(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Where an address leads now: a room that was put away (an old voice
-    room) opens its group's chat. Yours only; else a 404."""
+    """Where an address leads now: a room that was put away, or a voice room
+    while calls are off for you, opens its group's chat. Yours only; else a
+    404."""
+    from app.calls import access as calls_access
+
     room = await db.get(Room, room_id)
-    if room is not None and room.archived_at is not None and room.space_id is not None:
+    away = room is not None and (room.archived_at is not None or (room.kind == core.VOICE and not await calls_access.voice_allowed(db, user)))
+    if room is not None and away and room.space_id is not None:
         space, _me = await core.load_space(db, room.space_id, user)
         room_id = (await groups.main_room(db, space)).id
         await db.commit()
-    await core.load_room(db, room_id, user, outside=True)
+    await core.load_room(db, room_id, user, outside=True, voice=True)
     return {"room_id": str(room_id)}
 
 
@@ -406,8 +410,6 @@ async def send(room_id: uuid.UUID, body: MessageIn, db: AsyncSession = Depends(g
     if body.poll is not None:
         if not (await features.load(db)).polls:
             raise core.forbidden("Polls are turned off on this server")
-        if room.kind == "voice":
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Polls go in a text room")
         poll = polls.make(body.poll.question, body.poll.options, multiple=body.poll.multiple, anonymous=body.poll.anonymous, closes_at=body.poll.closes_at)
     elif body.voice is not None:
         voice = await voices.prepare(db, room, user.id, body.voice.attachment_id, body.voice.duration_ms, body.voice.peaks)
@@ -821,8 +823,6 @@ async def camera_ticket(room_id: uuid.UUID, body: CameraTicketIn | None = None, 
     """A ticket the phone's Promptly app can send photos and videos to this
     conversation with, and nothing else."""
     room, _sm = await core.load_room(db, room_id, user, outside=True)
-    if room.kind == "voice":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photos go in a text room")
     reply = body.reply_to_id if body else None
     if reply is not None:
         there = await db.scalar(select(RoomMessage.id).where(RoomMessage.id == reply, RoomMessage.room_id == room.id, core.readable(user.id)))

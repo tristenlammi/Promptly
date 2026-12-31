@@ -1,19 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Bell, BellOff, CalendarDays, ChevronDown, ChevronRight, Phone, Pin, PinOff } from "lucide-react";
+import { BarChart3, Bell, BellOff, CalendarDays, ChevronDown, ChevronRight, Phone, Pin, PinOff, Volume2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { roomsApi, type Bootstrap, type ComingUp } from "@/api/rooms";
 import { Count } from "@/components/shared/Count";
 import { useCallStore } from "@/rtc/call/store";
+import { useVoiceStore } from "@/rtc/voice/store";
 
 import { AppMark } from "../apps/marks";
 import { appName, connected, OWN, several } from "../apps/model";
 import { shortName } from "../cache";
 import { COMING_KEY, setMuted, setPinned } from "../chatActions";
-import { isOpen, previewWords, type Chat } from "../chats";
+import { hasPlaces, isOpen, previewWords, type Chat } from "../chats";
 import { shortWhen } from "../format";
 import { calm, EASE } from "../motion";
+import { talkingWords } from "../places";
 import { useRoomsStore } from "../store";
 import { planWhen } from "../when";
 import { useChatMenu } from "./chatMenu";
@@ -21,14 +23,14 @@ import { ChatFace } from "./ui";
 
 /** Everybody and every group you talk with: those kept at the top, larger and
  *  with what's coming up, then the rest, whoever wrote last first. */
-export function ChatList({ b, pinned, rest, quiet, openId, search = "", onQuiet }: { b: Bootstrap; pinned: Chat[]; rest: Chat[]; quiet?: Chat[]; openId: string | null; /** Kept in every address: which list this is. */ search?: string; onQuiet?: () => void }) {
+export function ChatList({ b, pinned, rest, quiet, openId, search = "", turns, onQuiet }: { b: Bootstrap; pinned: Chat[]; rest: Chat[]; quiet?: Chat[]; openId: string | null; /** Kept in every address: which list this is. */ search?: string; /** A group with topics or voice rooms opens with the list of those. */ turns?: boolean; onQuiet?: () => void }) {
   const [shut, setShut] = useState(readShut);
   const menu = useChatMenu(b);
   const { data: next } = useQuery({ queryKey: COMING_KEY, queryFn: roomsApi.comingUp, enabled: pinned.length > 0, staleTime: 60_000 });
   const box = useRef<HTMLDivElement>(null);
   useGlide(box, [...pinned, ...rest].map((c) => c.key).join());
 
-  const row = (c: Chat) => <ChatRow key={c.key} b={b} chat={c} open={isOpen(c, openId)} next={next?.[c.id]} search={search} onMenu={(e) => menu.open(e, c)} />;
+  const row = (c: Chat) => <ChatRow key={c.key} b={b} chat={c} open={isOpen(c, openId)} next={next?.[c.id]} search={search} turns={turns} onMenu={(e) => menu.open(e, c)} />;
   // By app: each chat once, at the app its latest came from.
   const sections = b.apps?.grouped && several(b) && onQuiet ? [OWN, ...connected(b).map((a) => a.id)].map((app) => ({ app, chats: rest.filter((c) => (c.apps.includes(OWN) && c.apps.length === 1 ? OWN : c.last?.app ?? OWN) === app) })).filter((s) => s.chats.length) : null;
   const flip = (app: string) =>
@@ -109,7 +111,7 @@ function QuietRow({ b, chats, onOpen }: { b: Bootstrap; chats: Chat[]; onOpen: (
 /** How far a row slides aside for its two buttons. */
 const ASIDE = 148;
 
-function ChatRow({ b, chat, open, next, search, onMenu }: { b: Bootstrap; chat: Chat; open: boolean; next?: ComingUp; search: string; onMenu: (e: MouseEvent) => void }) {
+function ChatRow({ b, chat, open, next, search, turns, onMenu }: { b: Bootstrap; chat: Chat; open: boolean; next?: ComingUp; search: string; turns?: boolean; onMenu: (e: MouseEvent) => void }) {
   const qc = useQueryClient();
   const [x, setX] = useState(0);
   const drag = useRef<{ id: number; x: number; y: number; from: number; on: boolean } | null>(null);
@@ -117,6 +119,7 @@ function ChatRow({ b, chat, open, next, search, onMenu }: { b: Bootstrap; chat: 
   const words = previewWords(b, chat);
   const onCall = useCallStore((s) => Object.values(s.live).some((c) => c.room_id === chat.id && c.live && c.in_call.length > 0));
   const busy = useWriting(b, chat);
+  const talking = useVoiceStore((s) => talkingWords(chat.voice, s.channels));
   const fresh = chat.unread > 0;
   const count = chat.unread || chat.quiet;
 
@@ -162,7 +165,7 @@ function ChatRow({ b, chat, open, next, search, onMenu }: { b: Bootstrap; chat: 
         </span>
       )}
       <Link
-        to={`/rooms/r/${chat.id}${search}`}
+        to={`/rooms/${turns && hasPlaces(chat) ? "g" : "r"}/${chat.id}${search}`}
         aria-current={open ? "page" : undefined}
         data-big={chat.pinned || undefined}
         data-chat={chat.title}
@@ -192,6 +195,11 @@ function ChatRow({ b, chat, open, next, search, onMenu }: { b: Bootstrap; chat: 
             <span className="rm-row-said" data-new={fresh || undefined}>
               {busy ? (
                 <span className="text-[var(--text)]">{busy}</span>
+              ) : talking ? (
+                <span className="rm-talking">
+                  <Volume2 aria-hidden />
+                  {talking}
+                </span>
               ) : words ? (
                 <>
                   {words.topic && `${words.topic}, `}

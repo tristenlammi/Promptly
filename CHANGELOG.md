@@ -32,6 +32,8 @@ The in-app version tag (in the You menu) reads the injected
 ### Changed
 
 - The apps' colours say what belongs together: terracotta for Promptly itself, blue to purple for people, blue for your day, teal for what you keep, red and pink for body and food, green for going out, purple and pink to learn and play, amber for the house. Each app has its own shade.
+- Rooms: voice rooms are back. A group can have places to talk that are always there: one click and you're in, nobody's phone rings, and everybody sees who's in it, who's talking, who's muted and who shares a screen. Whoever looks after the group makes the first one behind the group's name; voice rooms from before the new Rooms are there again.
+- Rooms: a group with topics or voice rooms has them listed in a column beside the chat, in place of the tabs. On a phone the group opens with that list. A group with only its one chat stays as it was.
 
 ### Fixed
 

@@ -33,7 +33,7 @@ def _err(e: voice.VoiceError) -> HTTPException:
 async def _channel(db: AsyncSession, room_id: uuid.UUID, user: User) -> tuple[Room, RoomSpaceMember, access.CallsSettings]:
     """A voice channel you can see, with voice on for you; else 404."""
     cs = await access.require_voice(db, user)
-    room, sm = await rooms_core.load_room(db, room_id, user)
+    room, sm = await rooms_core.load_room(db, room_id, user, voice=True)
     if room.kind != "voice" or room.space_id is None or sm is None:
         raise rooms_core.not_found()
     return room, sm, cs
@@ -68,16 +68,16 @@ class VoicePatch(BaseModel):
 
 @router.patch("/rooms/{room_id}/voice")
 async def patch_voice(room_id: uuid.UUID, body: VoicePatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """A voice channel's settings (the space's admins)."""
+    """A voice room's settings (whoever manages the group)."""
     room, sm, cs = await _channel(db, room_id, user)
     if not access.is_space_admin(sm):
-        raise rooms_core.forbidden("Only the space's admins can change voice channels")
+        raise rooms_core.forbidden("Only the people who manage this group can change its voice rooms")
     rv = await voice.voice_settings(db, room)
     data = body.model_dump(exclude_unset=True)
     if data.get("user_limit") and data["user_limit"] > cs.max_participants:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"This server allows up to {cs.max_participants} people in a channel",
+            detail=f"This server allows up to {cs.max_participants} people in a voice room",
         )
     for k in ("user_limit", "quality", "join_role", "talk_role", "video"):
         if data.get(k) is not None:

@@ -1,7 +1,8 @@
-"""Groups: their people, who looks after them, and their topics.
+"""Groups: their people, who looks after them, their topics and voice rooms.
 
 A group is a ``RoomSpace`` with a main chat (``main_room_id``) and, if it wants
-them, topics: other rooms of the same group, for the same people. Whoever
+them, topics and voice rooms: other rooms of the same group, for the same
+people. Topics are written in, voice rooms talked in. Whoever
 started it manages it (``owner``), with the people they choose (``admin``):
 its name, its picture, who's in it, its topics. If they leave, or their account
 goes, somebody else always gets to (:func:`heal`).
@@ -20,7 +21,7 @@ from __future__ import annotations
 import io
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
@@ -42,6 +43,7 @@ router = APIRouter()
 
 _HEX = r"^#[0-9a-fA-F]{6}$"
 MAX_TOPICS = 20
+MAX_VOICE_ROOMS = 10
 MAX_PEOPLE = 100
 KEEP_GONE = timedelta(days=1)
 
@@ -87,6 +89,7 @@ async def line(db: AsyncSession, room: Room, by: User, act: str, *, people: list
         "renamed": f"{me} named it {text}" if text else f"{me} took the name off",
         "picture": f"{me} changed the picture",
         "topic": f"{me} made the topic {text}",
+        "voice": f"{me} made the voice room {text}",
     }[act]
     locked = await db.get(Room, room.id, with_for_update=True, populate_existing=True)
     seq = service.next_seq(locked)
@@ -610,8 +613,8 @@ async def get_picture(space_id: uuid.UUID, picture: str, exp: int, sig: str, db:
 class RoomIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     topic: str = Field(default="", max_length=300)
-    # "voice" was a voice room; a group's call does that now.
-    kind: str = Field(default="text", max_length=8)
+    # "voice": a voice room, a place to talk that you go in and out of.
+    kind: Literal["text", "voice"] = "text"
 
 
 class RoomPatch(BaseModel):
@@ -622,32 +625,48 @@ class RoomPatch(BaseModel):
 
 @router.post("/spaces/{space_id}/rooms", status_code=201)
 async def create_room(space_id: uuid.UUID, body: RoomIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """A topic: a side room for one thing, for the same people."""
-    space, _me = await _managed(db, space_id, user, "add topics")
-    if body.kind != "text":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Any group can start a call now, so there are no voice rooms any more")
+    """A topic: a side room for one thing. Or a voice room, where whoever goes
+    in talks with whoever is there. Both for the same people."""
+    voice = body.kind == core.VOICE
+    space, _me = await _managed(db, space_id, user, "add voice rooms" if voice else "add topics")
+    if voice:
+        from app.calls import access as calls_access
+
+        if not await calls_access.voice_allowed(db, user):
+            raise core.forbidden("Calls are off, so there can't be a voice room")
     name = _one_line(body.name.lstrip("#"))
     if not name:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give it a name")
-    have = (await db.execute(select(Room).where(Room.space_id == space.id, Room.archived_at.is_(None)))).scalars().all()
-    if any(r.id != space.main_room_id and r.name.lower() == name.lower() for r in have):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"There's already a topic called {name}")
-    if len(have) > MAX_TOPICS:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"A group has at most {MAX_TOPICS} topics")
-    room = Room(space_id=space.id, kind="text", name=name, topic=body.topic.strip(), position=max((r.position for r in have), default=0) + 1, created_by=user.id)
+    have = await _side_rooms(db, space, body.kind)
+    _free_name(have, name, body.kind)
+    most = MAX_VOICE_ROOMS if voice else MAX_TOPICS
+    if len(have) >= most:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"A group has at most {most} {'voice rooms' if voice else 'topics'}")
+    room = Room(space_id=space.id, kind=body.kind, name=name, topic=body.topic.strip(), position=max((r.position for r in have), default=0) + 1, created_by=user.id)
     db.add(room)
     await db.flush()
     main = await main_room(db, space)
-    msg = await line(db, main, user, "topic", text=name)
+    msg = await line(db, main, user, "voice" if voice else "topic", text=name)
     await db.commit()
     await tell_room(db, room)
     await _say(db, main, msg)
     return await core.room_out(db, room, user)
 
 
+async def _side_rooms(db: AsyncSession, space: RoomSpace, kind: str) -> list[Room]:
+    """A group's topics, or its voice rooms."""
+    q = select(Room).where(Room.space_id == space.id, Room.archived_at.is_(None), Room.kind == kind)
+    return [r for r in (await db.execute(q)).scalars() if r.id != space.main_room_id]
+
+
+def _free_name(have: list[Room], name: str, kind: str) -> None:
+    if any(r.name.lower() == name.lower() for r in have):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"There's already a {'voice room' if kind == core.VOICE else 'topic'} called {name}")
+
+
 @router.patch("/rooms/{room_id}")
 async def update_room(room_id: uuid.UUID, body: RoomPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, sm = await core.load_room(db, room_id, user)
+    room, sm = await core.load_room(db, room_id, user, voice=True)
     if room.space_id is None:
         raise core.forbidden("A chat between two people goes by their names")
     data = body.model_dump(exclude_unset=True)
@@ -655,8 +674,9 @@ async def update_room(room_id: uuid.UUID, body: RoomPatch, db: AsyncSession = De
     if room.id == space.main_room_id and "name" in data:
         # The main chat has no name of its own: this is the group's.
         await update_space(space.id, SpacePatch(name=data.pop("name") or ""), db, user)
-    if data.get("name"):
-        room.name = _one_line(data["name"].lstrip("#")) or room.name
+    if data.get("name") and (name := _one_line(data["name"].lstrip("#"))):
+        _free_name([r for r in await _side_rooms(db, space, room.kind) if r.id != room.id], name, room.kind)
+        room.name = name
     if data.get("topic") is not None:
         room.topic = data["topic"].strip()
     if data.get("position") is not None:
@@ -668,15 +688,16 @@ async def update_room(room_id: uuid.UUID, body: RoomPatch, db: AsyncSession = De
 
 @router.delete("/rooms/{room_id}", status_code=204)
 async def delete_room(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    room, sm = await core.load_room(db, room_id, user)
+    """A topic, or a voice room (whoever is in it is disconnected)."""
+    room, sm = await core.load_room(db, room_id, user, voice=True)
     space = await db.get(RoomSpace, room.space_id) if room.space_id else None
     if space is None or not core.is_admin(sm):
-        raise core.forbidden("Only the people who manage this group can remove a topic")
+        raise core.forbidden(f"Only the people who manage this group can remove a {'voice room' if room.kind == core.VOICE else 'topic'}")
     if room.id == space.main_room_id:
         raise core.forbidden("That's the group's own chat. Delete the group instead.")
     from . import live
 
-    if room.kind == "voice":
+    if room.kind == core.VOICE:
         from app.calls import voice as calls_voice
 
         await calls_voice.rooms_gone(db, [room.id])
@@ -688,13 +709,13 @@ async def delete_room(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
 
 @router.post("/rooms/{room_id}/restore")
 async def restore_room(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Undo removing a topic, for a moment."""
+    """Undo removing a topic or a voice room, for a moment."""
     room = await db.get(Room, room_id)
     sm = await core.space_member(db, room.space_id, user.id) if room is not None and room.space_id else None
     if room is None or room.removed_at is None or not core.is_admin(sm):
         raise core.not_found()
     if _now() - room.removed_at > service.RESTORE_WINDOW:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="It's too late to bring that topic back")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"It's too late to bring that {'voice room' if room.kind == core.VOICE else 'topic'} back")
     room.archived_at = room.removed_at = None
     await db.commit()
     await tell_room(db, room)

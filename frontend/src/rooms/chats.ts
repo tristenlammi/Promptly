@@ -19,6 +19,8 @@ export interface Chat {
   group: Space | null;
   /** A group's topics, in their order (the chat itself isn't one). */
   topics: Room[];
+  /** Its voice rooms, in their order: none while calls are off for you. */
+  voice: Room[];
   title: string;
   /** New messages you want to hear about, and those in what you've muted. */
   unread: number;
@@ -45,7 +47,20 @@ export function mainRoom(group: Space): Room | undefined {
 
 export function topicsOf(group: Space): Room[] {
   const main = mainRoom(group);
-  return group.rooms.filter((r) => r.id !== main?.id && r.kind !== "voice");
+  return inOrder(group.rooms.filter((r) => r.id !== main?.id && r.kind !== "voice"));
+}
+
+const inOrder = (rooms: Room[]): Room[] => rooms.sort((a, b) => a.position - b.position);
+
+/** Where a group talks. Not chats: nobody writes in one, so nothing in them is
+ *  ever new. */
+export function voiceRoomsOf(b: Bootstrap | undefined, group: Space): Room[] {
+  return b?.voice_available === true ? inOrder(group.rooms.filter((r) => r.kind === "voice")) : [];
+}
+
+/** More than the one chat in it: then its places have a list of their own. */
+export function hasPlaces(chat: Pick<Chat, "topics" | "voice"> | null | undefined): boolean {
+  return !!chat && chat.topics.length + chat.voice.length > 0;
 }
 
 function countOf(b: Bootstrap | undefined, room: Room, group: Space | null): { loud: number; quiet: number } {
@@ -75,7 +90,7 @@ export function groupChat(b: Bootstrap | undefined, group: Space): Chat | null {
     quiet += n.quiet;
     last = later(last, r);
   }
-  return { id: room.id, room, group, topics, title: groupTitle(b, group), unread, quiet, muted, pinned: !!room.pinned_at, at: last.last_message_at, last, key: room.id, rooms: [room], apps: [OWN], level: levelOf(b, room, muted) };
+  return { id: room.id, room, group, topics, voice: voiceRoomsOf(b, group), title: groupTitle(b, group), unread, quiet, muted, pinned: !!room.pinned_at, at: last.last_message_at, last, key: room.id, rooms: [room], apps: [OWN], level: levelOf(b, room, muted) };
 }
 
 /** A muted chat of Rooms is quiet too, once there is a Quiet to put it in. (One
@@ -107,7 +122,7 @@ export function dmChat(b: Bootstrap, room: Room, open = false): Chat {
   // The name you have for them comes first.
   const named = rooms.find((r) => !isOutside(r)) ?? here;
   return {
-    id: here.id, room: here, group: null, topics: [], title: dmTitle(b, named), unread, quiet, muted: rooms.every(muted), pinned: rooms.some((r) => !!r.pinned_at), at: last.last_message_at, last,
+    id: here.id, room: here, group: null, topics: [], voice: [], title: dmTitle(b, named), unread, quiet, muted: rooms.every(muted), pinned: rooms.some((r) => !!r.pinned_at), at: last.last_message_at, last,
     key: b.apps?.joins[room.id] && whole.length > 1 ? b.apps.joins[room.id] : room.id, rooms, apps: rooms.map(appOf), level: levels.includes("show") ? "show" : levels.includes("quiet") ? "quiet" : "hide",
   };
 }
@@ -146,9 +161,9 @@ export function chatOf(b: Bootstrap | undefined, roomId: string | null | undefin
   return dm ? dmChat(b, dm, true) : null;
 }
 
-/** Is it this one that's open: itself, a topic of it, the person at another app? */
+/** Is it this one that's open: itself, a topic or a voice room of it, the person at another app? */
 export function isOpen(c: Chat, openId: string | null | undefined): boolean {
-  return !!openId && (c.id === openId || c.topics.some((t) => t.id === openId) || c.rooms.some((r) => r.id === openId));
+  return !!openId && (c.id === openId || c.topics.some((t) => t.id === openId) || c.voice.some((v) => v.id === openId) || c.rooms.some((r) => r.id === openId));
 }
 
 /** The people in a chat besides you, in the order they joined. */
@@ -240,6 +255,8 @@ export function groupLineWords(b: Bootstrap | undefined, m: { body: string; meta
       return `${by} changed the picture`;
     case "topic":
       return `${by} made the topic ${line.text}`;
+    case "voice":
+      return `${by} made the voice room ${line.text}`;
     default:
       return m.body;
   }

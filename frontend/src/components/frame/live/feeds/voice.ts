@@ -63,7 +63,7 @@ function useCards(): LiveCardData[] {
   else if (v.audioBlocked) detail = "Your browser paused the sound";
   else if (names.length) detail = speakingLine(names);
   else if (v.me) detail = "You're speaking";
-  else if (v.serverMuted) detail = "Muted by an admin";
+  else if (v.serverMuted) detail = "Muted for everyone";
   else if (v.deafened) detail = "Sound off";
   else if (!v.canTalk) detail = "Listening only";
   else if (v.muted) detail = "You're muted";

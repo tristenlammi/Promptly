@@ -53,12 +53,13 @@ class RoomSpaceMember(Base):
 class Room(UUIDPKMixin, CreatedAtMixin, Base):
     """One stream of messages: a group's main chat or one of its topics, or
     a conversation of two (``space_id`` NULL; members in ``room_members``).
-    ``voice``: a voice room of before the groups (0640), kept put away."""
+    ``voice``: a group's voice room: people talk in it (``app/calls/voice.py``),
+    nobody writes, so it is in no list of chats and never unread."""
 
     __tablename__ = "rooms"
 
     space_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("room_spaces.id", ondelete="CASCADE"), nullable=True, index=True)
-    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm/bridge (another app's: ``app/bridges``)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm/voice/bridge (another app's: ``app/bridges``)
     name: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
     topic: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
