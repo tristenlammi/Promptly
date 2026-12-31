@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-31
+
 ### Added
 
 - Rooms: call somebody from their Messenger chat. If they're in your contacts, the phone at the top (and in their panel) offers their number or a call on Promptly, and says which is which. When only the name matches, it asks once whether it's the same person.
