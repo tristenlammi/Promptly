@@ -24,6 +24,8 @@ The in-app version tag (in the You menu) reads the injected
 ### Fixed
 
 - Chat on a phone: a long message in a new chat no longer disappears behind the keyboard. The message box keeps its place above it, and the suggestions step aside while you write.
+- Rooms: a chat always opens at the latest message, however much is new, and stays there while pictures and previews load. Where the new ones begin is still marked further up.
+- Rooms: a link to an older message goes to that message, also when it is far back in the chat.
 
 ## [0.79.0] - 2026-12-31
 

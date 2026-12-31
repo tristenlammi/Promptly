@@ -52,7 +52,7 @@ export function goesWith(prev: Message | undefined, m: Message): boolean {
   return stamp(m.created_at) - stamp(prev.created_at) < GROUP_MS;
 }
 
-export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Room; rooms: Room[]; title: string; ctx: MessageCtx; lineWords: (m: Message) => string; onSeen: (ids: string[]) => void }) {
+export function Feed({ room, rooms, title, ctx, linked, lineWords, onSeen }: { room: Room; rooms: Room[]; title: string; ctx: MessageCtx; /** Opened by a link to one message. */ linked: boolean; lineWords: (m: Message) => string; onSeen: (ids: string[]) => void }) {
   const roomId = room.id;
   const qc = useQueryClient();
   // Usually one; somebody's chats of several apps are read together.
@@ -79,10 +79,10 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
   const scroller = useRef<HTMLDivElement>(null);
   useFacesMove(scroller, marks);
   const atBottom = useRef(true);
+  /** How far down the view was when last seen at the bottom. */
+  const lowest = useRef(0);
   const anchor = useRef<{ id: string; offset: number } | null>(null);
   const initialScroll = useRef(true);
-  const roomRef = useRef(room);
-  roomRef.current = room;
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -93,24 +93,27 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
   // Where you'd read to when you opened it: the "New" line stays there.
   const [newAfter] = useState<Record<string, number>>(() => Object.fromEntries(rooms.filter((r) => r.unread > 0).map((r) => [r.id, r.last_read_seq])));
   const jumpTried = useRef<number | null>(null);
+  const [toOne] = useState(linked);
 
   // ---- open ----
+  // Always at the latest, however much is new; only going to one message opens elsewhere.
   useEffect(() => {
     // (The chat is keyed by room: this mounts fresh for each.)
-    const r = roomRef.current;
-    const st = useRoomsStore.getState();
-    const j = st.jump;
+    const j = useRoomsStore.getState().jump;
     const p: Promise<unknown> =
-      j && ids.includes(j.roomId)
+      toOne || (j && ids.includes(j.roomId))
         ? Promise.resolve() // the jump below loads around its target
-        : !st.windows[r.id] && r.unread > 45
-          ? around(ids, r.id, r.last_read_seq + 1)
+        : laid(ids)?.hasMoreAfter
+          ? toTail(ids) // you were further back last time
           : openTail(ids);
-    p.catch(() => setError(true));
+    p.catch(() => {
+      initialScroll.current = false;
+      setError(true);
+    });
     return () => {
       if (readingNow.rooms === ids) readingNow.rooms = [];
     };
-  }, [ids]);
+  }, [ids, toOne]);
 
   const messages = w?.messages;
   const latest = messages?.[messages.length - 1];
@@ -119,8 +122,10 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
   // The first one you hadn't read; your own is no news.
   const firstNew = useMemo(() => {
     const at = messages?.findIndex((m) => newAfter[m.room_id] !== undefined && m.seq > newAfter[m.room_id]) ?? -1;
+    // All of what's here is new, and there is more: the line belongs further up.
+    if (at === 0 && w?.hasMoreBefore) return -1;
     return at >= 0 && messages![at].kind === "user" && messages![at].author_id === ctx.meId ? -1 : at;
-  }, [messages, newAfter, ctx.meId]);
+  }, [messages, w?.hasMoreBefore, newAfter, ctx.meId]);
 
   // ---- read ----
   const markTimer = useRef<number | null>(null);
@@ -180,10 +185,14 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
   }, [maybeMarkRead]);
 
   // ---- scrolling ----
+  const pin = (el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight;
+    lowest.current = el.scrollTop;
+  };
   const scrollToBottom = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    pin(el);
     atBottom.current = true;
     setFarFromBottom(false);
     setUnseen(0);
@@ -247,8 +256,12 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
     if (!el) return;
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
     const win = laid(ids);
-    atBottom.current = dist < 48 && !win?.hasMoreAfter;
-    setFarFromBottom(dist > el.clientHeight * 0.75 || !!win?.hasMoreAfter);
+    // Something grew (a link's picture, a face) before this event came: nobody
+    // scrolled up, so it's still the bottom and the view goes along with it.
+    const stays = atBottom.current && el.scrollTop >= lowest.current;
+    if (dist < 48) lowest.current = el.scrollTop;
+    atBottom.current = (dist < 48 || stays) && !win?.hasMoreAfter;
+    setFarFromBottom(!atBottom.current && (dist > el.clientHeight * 0.75 || !!win?.hasMoreAfter));
     if (atBottom.current) setUnseen(0);
     recordAnchor();
     if (!win || initialScroll.current) return;
@@ -269,23 +282,16 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
     if (!el || !w) return;
     if (initialScroll.current) {
       if (ids.includes(useRoomsStore.getState().jump?.roomId ?? "")) return; // the jump places it
+      scrollToBottom();
+      if (w.hasMoreAfter) return; // from last time, further back: the latest are on their way
       initialScroll.current = false;
-      const line = el.querySelector<HTMLElement>("[data-new-line]");
-      const lineTop = line ? line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
-      if (line && el.scrollHeight - lineTop > el.clientHeight * 0.7) {
-        el.scrollTop = Math.max(0, lineTop - el.clientHeight * 0.3);
-        // All of it may be in view: then nothing scrolls, and it's read.
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-      } else {
-        scrollToBottom();
-      }
       prevLast.current = lastSeq;
       recordAnchor();
       maybeMarkRead();
       return;
     }
     if (atBottom.current) {
-      el.scrollTop = el.scrollHeight;
+      pin(el);
     } else if (anchor.current) {
       const row = el.querySelector<HTMLElement>(`[data-id="${CSS.escape(anchor.current.id)}"]`);
       if (row) {
@@ -315,7 +321,7 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
       const was = height;
       height = el.clientHeight;
       if (atBottom.current) {
-        el.scrollTop = el.scrollHeight;
+        pin(el);
       } else if (height !== was) {
         // Reading further up: what was at the bottom edge stays there.
         el.scrollTop += was - height;
@@ -343,6 +349,7 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
     const fail = () => {
       toast.error("That message couldn't be loaded.");
       useRoomsStore.getState().clearJump();
+      if (!laid(ids)) openTail(ids).catch(() => setError(true));
     };
     if (!w) {
       if (jumpTried.current === jump.nonce) return;

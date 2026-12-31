@@ -233,7 +233,7 @@ export function Chat({ b, chat, roomId, phone, beside }: { b: Bootstrap; chat: C
           <CallInProgressBar b={b} room={chat.room} title={chat.title} />
           {live && <LiveBar messageId={live.message_id} to={live.to} until={live.until} />}
 
-          <Feed key={chat.key + (topic?.id ?? "")} room={room} rooms={together} title={title} ctx={ctx} lineWords={lineWords} onSeen={setSeen} />
+          <Feed key={chat.key + (topic?.id ?? "")} room={room} rooms={together} title={title} ctx={ctx} linked={linked !== null} lineWords={lineWords} onSeen={setSeen} />
 
           {readOnly ? (
             // Closed by a block. Whoever was blocked only ever sees the plain
