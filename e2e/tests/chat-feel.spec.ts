@@ -20,6 +20,33 @@ async function say(page: Page, text: string) {
 }
 
 test.describe("chat feel", () => {
+  // The keyboard makes the page smaller on Android, so a small page is what
+  // a phone with the keyboard up looks like. Upright, then held sideways.
+  for (const [how, size] of [["upright", { width: 412, height: 537 }], ["sideways", { width: 740, height: 190 }]] as const) {
+    test(`a long message stays above the phone's keyboard, ${how}`, async ({ alice: page }) => {
+      await page.setViewportSize(size);
+      await page.goto("/chat?new=1");
+      await ready(page);
+      const box = composer(page);
+      await expect(box).toBeEnabled();
+      await expect.poll(() => box.evaluate((el) => el.clientHeight)).toBeLessThan(50); // one line while empty
+      const lines = Array.from({ length: 14 }, (_, i) => `line ${i + 1} of a long message`);
+      for (const n of [5, 14]) {
+        await box.fill(lines.slice(0, n).join("\n"));
+        await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport({ ratio: 1 });
+        await expect(box).toBeInViewport({ ratio: 1 });
+      }
+      await box.press("End");
+      await box.pressSequentially(" and the end");
+      // The line being written is the one in sight, and nothing had to scroll for it.
+      expect(await box.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+      expect(await box.evaluate((el) => { for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop > 0) return p.className; return null; })).toBeNull();
+      await expect(page.getByRole("button", { name: "Plan meals for this week" })).toBeHidden();
+      await box.fill("");
+      if (how === "upright") await expect(page.getByRole("button", { name: "Plan meals for this week" })).toBeVisible();
+    });
+  }
+
   test("Enter while composing CJK text doesn't send", async ({ alice: page }) => {
     await newChat(page);
     await composer(page).fill("你好");

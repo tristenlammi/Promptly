@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 
 import { useWorkspace } from "@/hooks/useWorkspaces";
 import { useAuthStore } from "@/store/authStore";
+import { cn } from "@/utils/cn";
 
 const GENERAL_SUGGESTIONS = [
   "Plan meals for this week",
@@ -26,12 +27,16 @@ interface EmptyStateProps {
   /** When this chat belongs to a workspace, the empty state greets with
    *  the workspace name and offers workspace-flavoured starters. */
   workspaceId?: string | null;
+  /** Somebody is writing on a phone: the suggestions step aside, but keep
+   *  their place so the greeting doesn't jump. */
+  writing?: boolean;
 }
 
 export function EmptyState({
   onSuggestion,
   modelStatus,
   workspaceId,
+  writing = false,
 }: EmptyStateProps) {
   const hasModel = modelStatus === "ready";
   const { data: workspace } = useWorkspace(workspaceId ?? undefined);
@@ -44,7 +49,7 @@ export function EmptyState({
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
 
   return (
-    <div className="flex h-full flex-col items-center justify-center px-6 pb-10 text-center">
+    <div className="m-auto flex w-full shrink-0 flex-col items-center px-6 pb-10 pt-2 text-center">
       <h2 className="text-2xl font-semibold tracking-tight">
         {inWorkspace && workspace
           ? `New chat in ${workspace.title || "this workspace"}`
@@ -75,7 +80,12 @@ export function EmptyState({
       )}
 
       {hasModel && (
-        <div className="mt-6 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+        <div
+          className={cn(
+            "mt-6 grid w-full max-w-xl grid-cols-1 gap-2 transition-[opacity,visibility] duration-200 sm:grid-cols-2",
+            writing && "invisible opacity-0"
+          )}
+        >
           {suggestions.map((s) => (
             <button
               key={s}

@@ -21,6 +21,10 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat on a phone: a long message in a new chat no longer disappears behind the keyboard. The message box keeps its place above it, and the suggestions step aside while you write.
+
 ## [0.79.0] - 2026-12-31
 
 ### Added

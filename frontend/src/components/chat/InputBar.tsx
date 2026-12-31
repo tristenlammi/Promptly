@@ -452,13 +452,26 @@ export function InputBar({
   const showVisionRelay =
     visionMismatch && relayConfigured && !relayIsSelectedModel;
 
-  // Auto-grow the textarea up to ~8 lines.
+  // Auto-grow the textarea up to ~8 lines, but never past half of what can be
+  // seen: with the keyboard up on a phone held sideways that is a lot less.
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [value]);
+    const fit = () => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const seen = window.visualViewport?.height ?? window.innerHeight;
+      const at = el.scrollTop;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 220, Math.max(44, Math.round(seen / 2)))}px`;
+      // Writing at the end: the last line stays in sight.
+      const atEnd = document.activeElement === el && el.selectionEnd === el.value.length;
+      el.scrollTop = atEnd ? el.scrollHeight : at;
+    };
+    fit();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", fit);
+    return () => vv?.removeEventListener("resize", fit);
+    // The hint too: a longer one (no model yet) makes an empty box taller.
+  }, [value, placeholder]);
 
   // One-shot focus on mount so new chats land the
   // cursor in the composer without the user having to click first.

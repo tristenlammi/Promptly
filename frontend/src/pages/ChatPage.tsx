@@ -1575,8 +1575,16 @@ export function ChatPage({
               }
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center">
+            // Gives way to the message box: a long message on a phone with the
+            // keyboard up needs the room more than the greeting does.
+            <div
+              className={cn(
+                "promptly-scroll flex min-h-0 flex-1 flex-col",
+                isMobile && composerDraft ? "overflow-hidden" : "overflow-y-auto"
+              )}
+            >
               <EmptyState
+                writing={isMobile && composerDraft.length > 0}
                 modelStatus={modelStatus}
                 workspaceId={conversation?.workspace_id ?? null}
                 onSuggestion={(s) => handleSend(s)}
