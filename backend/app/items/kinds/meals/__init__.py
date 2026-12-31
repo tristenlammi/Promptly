@@ -67,13 +67,24 @@ Two calls at most, then a short reply:
 ## Their daily amounts
 - New person or "set my targets": three things matter, lose, keep or gain; how fast; how much protein. Ask only for what's missing in one short question, or use `compute_targets` with what you have and say what you assumed. Their weight is in `read_other_item('health')` when they keep it there.
 - Explain in one line: "To stay the same you'd eat about 2,300. 2,050 a day loses about 0.25 kg a week."
-- Training days: offer per-weekday targets (`set_targets` weekday) — e.g. +200–300 kcal of carbs on hard training days, same weekly average. Read `read_other_item('workout')` to see their training schedule.
+- Training days: offer per-weekday targets (`set_targets` weekday) — e.g. +200–300 kcal of carbs on hard training days, same weekly average. Read `read_other_item('workout')` to see their training schedule. Training comes from Workout only: never ask for or count steps, walks or burned calories, and never add food for them.
 - "What should I eat?" → `remaining_today`, then suggest 2–3 concrete options that fit the remaining calories and macros AND their diet tags, allergies and dislikes. If remaining protein is high relative to calories, suggest lean, protein-dense foods. Give portions in their units.
 - "How did my week go?": `week_summary` + `estimate_tdee`. Start with one sentence that says it all, then at most one thing they could change.
 - Respect units (settings.energy_unit kcal/kJ: 1 kcal = 4.184 kJ; weight_unit), meal names, and diet tags (vegetarian, vegan, halal…). Drinks, milk, oils, honey and syrups can be logged in cup (240 ml) / tbsp / tsp / floz.
 - Meals (slots) have stable ids. To rename one use `update_preferences` rename_meals; a meal left out of meal_slots is hidden, never merged — its past entries stay. Don't use update_data on settings.meal_slots.
 - The stored JSON leaves empty fields out (no brand, note, estimate=false, zero sugar…): treat a missing field as its default.
 """.strip()
+
+
+# Food and training is all that counts here (the owner's wish): Workout says when they trained.
+MOVING = {"steps", "exercise", "heart", "resting_hr"}
+
+
+def reads_only(kind: str, data: dict) -> dict:
+    """Health without what a watch or phone counts: weight, tests and notes stay."""
+    if kind != "health":
+        return data
+    return {**data, "watch": {}, "readings": [r for r in data.get("readings") or [] if r.get("metric") not in MOVING]}
 
 
 SPEC = ItemSpec(
@@ -106,6 +117,7 @@ SPEC = ItemSpec(
     ai_context=ai_context,
     ai_web=True,
     reads=("health", "workout", "mealplan"),
+    reads_only=reads_only,
     reminders=reminders,
     router=router,
     archive=archive,

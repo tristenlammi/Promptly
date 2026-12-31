@@ -8,7 +8,7 @@ import { addDays } from "@/items/ui/format";
 import { how } from "./how";
 import { countryOf, type Country } from "./lines";
 import type { HealthData, Reading } from "./types";
-import { allRows, rowsOf, takeOut } from "./watch";
+import { allRows, rowsOf, takeOut, sourceName } from "./watch";
 
 /* The same table as backend/tests/test_health_how.py: the page and the server
  * say the same words for the same numbers. */
@@ -95,4 +95,10 @@ describe("readings from a watch", () => {
     expect(d.watch).toEqual({});
     expect(d.gone).toEqual(["w12", "steps:2026-12-29", "w9"]);
   });
+});
+
+it("names Google's app, which the phone calls just Health", () => {
+  expect(sourceName("Health")).toBe("Google Health");
+  expect(sourceName("Pixel Watch 4")).toBe("Pixel Watch 4");
+  expect(sourceName(undefined)).toBe("");
 });

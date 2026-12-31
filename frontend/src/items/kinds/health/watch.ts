@@ -107,10 +107,13 @@ export function takeOut(d: HealthData, id: string): void {
   if (from && !(d.gone ?? []).includes(id)) d.gone = [...(d.gone ?? []), id].slice(-MAX_GONE);
 }
 
+/** Google calls its app just "Health" on the phone, as this one is called here. */
+export const sourceName = (name: string | undefined): string => (name === "Health" ? "Google Health" : (name ?? ""));
+
 /** "From your watch", or "" for what the person wrote. */
 export function fromWhere(data: HealthData, r: Reading): string {
   if (!r.src) return "";
   if (r.src === "journal") return "From your Journal";
   const s = data.sources?.find((x) => x.id === r.src);
-  return s?.kind === "watch" ? "From your watch" : s?.kind === "scale" ? "From your scale" : s?.kind === "phone" ? "From your phone" : `From ${s?.name || "another device"}`;
+  return s?.kind === "watch" ? "From your watch" : s?.kind === "scale" ? "From your scale" : s?.kind === "phone" ? "From your phone" : `From ${sourceName(s?.name) || "another device"}`;
 }

@@ -17,7 +17,7 @@ import { countryFor, lineFor, LINES } from "./lines";
 import { allMetrics, dailySeries, ewma, fmtMetric, fromDisplay, metricDef, toDisplay, unitLabel, type MetricDef } from "./metrics";
 import { dayWords } from "./say";
 import type { CustomMetric, Goal, Settings as S } from "./types";
-import { rowsOf } from "./watch";
+import { rowsOf, sourceName } from "./watch";
 import { nowISO, todayISO } from "./zone";
 
 const COUNTRIES: [S["country"], string][] = [
@@ -184,7 +184,7 @@ function Watches({ item, around }: { item: Item; around: Around | undefined }) {
       {sources.length > 0 ? (
         <div className="ui-list">
           {sources.map((x) => (
-            <ToggleRow key={x.id} leading={<Watch className="h-5 w-5" aria-hidden />} title={x.name} detail={x.off ? "Stopped" : `Last heard: ${heard(around?.heard[x.id]).toLowerCase()}`} checked={!x.off} disabled={busy || !item.canEdit} onChange={(v) => void turn(x.id, x.name, v)} />
+            <ToggleRow key={x.id} leading={<Watch className="h-5 w-5" aria-hidden />} title={sourceName(x.name)} detail={x.off ? "Stopped" : `Last heard: ${heard(around?.heard[x.id]).toLowerCase()}`} checked={!x.off} disabled={busy || !item.canEdit} onChange={(v) => void turn(x.id, sourceName(x.name), v)} />
           ))}
         </div>
       ) : (

@@ -195,6 +195,9 @@ class ItemSpec:
     looking_tools: tuple[str, ...] = ()
     ai_web: bool = False
     reads: tuple[str, ...] = ()
+    # Of another app's data only this much is ever read here: ``(kind, data)``
+    # gives back what may be seen, as a new dict (Macros: no steps from Health).
+    reads_only: Callable[[str, dict], dict] | None = None
     version: int = 1
     migrate: Callable[[dict, int], dict] | None = None
     reminders: Callable[[dict, ItemContext], list[Reminder]] | None = None

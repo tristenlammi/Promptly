@@ -85,7 +85,8 @@ def make_context(db: AsyncSession, user: User, file_id: uuid.UUID | None, spec: 
     async def read_item(kind: str):
         if spec is None or kind not in spec.reads:
             return None
-        return await latest_of_kind(db, user, kind)
+        got = await latest_of_kind(db, user, kind)
+        return (*got[:2], spec.reads_only(kind, got[2])) if got is not None and spec.reads_only is not None else got
 
     return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item, day_ends_at=spec.day_ends_at if spec else 0)
 

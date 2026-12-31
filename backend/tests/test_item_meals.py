@@ -1000,3 +1000,41 @@ async def test_archive_through_the_api(client, db, user):
     assert list(r.json()["data"]["days"]) == ["2026-10-01"]
     arch = (await client.get(f"/api/items/{r.json()['archive_id']}", headers=h)).json()
     assert list(arch["data"]["days"]) == ["2026-01-02"]
+
+
+def test_what_a_watch_counts_stays_out():
+    """Weight and notes come over from Health; steps, walks and beats don't. Workout is read whole."""
+    from app.items.ai import ai_view
+    from app.items.registry import get_spec
+
+    health = get_spec("health")
+    data = health.validate({
+        **health.template(_ctx()),
+        "readings": [
+            {"id": "r1", "metric": "weight", "at": "2026-10-30T07:00:00+11:00", "value": 81.5},
+            {"id": "r2", "metric": "steps", "at": "2026-10-30T20:00:00+11:00", "value": 9123},
+        ],
+        "sources": [{"id": "ab12cd34", "name": "Band", "kind": "watch"}],
+        "watch": {"2026-10-30": {"steps": {"v": 11222, "src": "ab12cd34"}, "moves": [{"id": "w1", "what": "Run", "start": "2026-10-30T06:00:00+11:00", "min": 31, "km": 5.2, "kcal": 432, "src": "ab12cd34"}]}},
+    })
+    before = json.dumps(data, default=str)
+    seen = SPEC.reads_only("health", data)
+    said = health.to_text(seen) + json.dumps(ai_view(health, seen), default=str)
+    assert "81.5" in said and not any(x in said for x in ("9123", "9,123", "11222", "11,222", "Run", "432"))
+    assert json.dumps(data, default=str) == before, "their Health stays as it is"
+    training = {"workouts": [{"id": "x"}]}
+    assert SPEC.reads_only("workout", training) is training
+
+
+async def test_the_context_goes_by_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.items import service
+
+    async def latest(_db, _user, kind):
+        return uuid.uuid4(), kind, {"readings": [{"metric": "steps"}, {"metric": "weight"}], "watch": {"2026-10-30": {}}}
+
+    monkeypatch.setattr(service, "latest_of_kind", latest)
+    ctx = service.make_context(None, SimpleNamespace(settings={}), None, SPEC)
+    assert (await ctx.read_item("health"))[2] == {"readings": [{"metric": "weight"}], "watch": {}}
+    assert await ctx.read_item("budget") is None
