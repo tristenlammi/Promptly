@@ -3,8 +3,8 @@
  * been said, the box to write in, and behind the name everything about it.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Upload } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { SHARE_KINDS, type ShareKind } from "@/api/crossapp";
@@ -19,18 +19,19 @@ import { CallHeaderButtons, CallInProgressBar, canCallIn } from "@/rtc/call/ui/R
 import { LevelButton } from "../apps/Level";
 import { CallThem } from "../apps/CallThem";
 import { appName, appOf, isOutside, rightsIn, several } from "../apps/model";
-import { BOOTSTRAP_KEY, upsertRoom, userName } from "../cache";
-import { groupLineWords, isManager, peopleWords, type Chat as ChatOf } from "../chats";
+import { userName } from "../cache";
+import { groupLineWords, hasPlaces, isManager, peopleWords, type Chat as ChatOf } from "../chats";
 import { CustomEmojiProvider, EmojiGlyph } from "../customEmoji";
 import { tagsFor } from "../mentions";
 import { useOver } from "../over";
+import { useMakePlace } from "../placeActions";
 import { useRoomsStore } from "../store";
 import { useMyLive } from "../whereabouts";
 import { Composer, type ComposerAttachment, type ComposerHandle, type Via } from "./Composer";
 import type { MessageCtx, PlanFrom } from "./ctx";
 import { Feed } from "./Feed";
 import { ForwardSheet } from "./Forward";
-import { Info, newTopic, useMedia, type InfoView } from "./Info";
+import { Info, useMedia, type InfoView } from "./Info";
 import { Lift } from "./Lift";
 import { isImage, isVideo } from "./Pictures";
 import { PlanSheet } from "./Plan";
@@ -38,7 +39,7 @@ import { ChatFace, UserAvatar } from "./ui";
 import { Viewer } from "./Viewer";
 import { LiveBar } from "./Where";
 
-export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; roomId: string; phone: boolean }) {
+export function Chat({ b, chat, roomId, phone, beside }: { b: Bootstrap; chat: ChatOf; roomId: string; phone: boolean; /** The group's places are in a column next to it. */ beside?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { params, open, change, close } = useOver();
@@ -54,6 +55,9 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
   roomRef.current = { room, together };
   const meId = b.me.id;
   const title = topic ? topic.name : chat.title;
+  // Among a group's places its main chat is "Chat", as in the list of them.
+  const placed = hasPlaces(chat);
+  const heading = placed && !topic ? "Chat" : title;
 
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -184,14 +188,8 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
   const live = useMyLive().find((l) => l.room_id === room.id);
   const other = !group && people.length === 2 ? people.find((u) => u.id !== meId) : undefined;
   const apps = chat.apps.map((a) => appName(b, a)).join(" and ");
-  const sub = topic ? chat.title : outside || chat.rooms.length > 1 ? (room.group && people.length > 1 ? `${apps}, ${people.length} people` : apps) : isGroup ? peopleWords(b, chat) : "";
-  const makeTopic = async () => {
-    if (!group) return;
-    const r = await newTopic(group);
-    if (!r) return;
-    if (!upsertRoom(qc, r)) await qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY });
-    navigate(`/rooms/r/${r.id}`, { replace: true });
-  };
+  const sub = placed ? chat.title : outside || chat.rooms.length > 1 ? (room.group && people.length > 1 ? `${apps}, ${people.length} people` : apps) : isGroup ? peopleWords(b, chat) : "";
+  const make = useMakePlace(group);
 
   return (
     <CustomEmojiProvider space={group}>
@@ -216,10 +214,10 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
           <PageHeader
             className="rm-head"
             title={
-              <button type="button" className="rm-title" aria-label={`About ${title}`} aria-expanded={!!info} onClick={() => (info ? close("info") : open("info", "all"))}>
-                <ChatFace b={b} chat={chat} size={38} />
+              <button type="button" className="rm-title" aria-label={heading === title ? `About ${title}` : `${heading}: about ${title}`} aria-expanded={!!info} onClick={() => (info ? close("info") : open("info", "all"))}>
+                {!beside && <ChatFace b={b} chat={chat} size={38} />}
                 <span>
-                  <b>{title}</b>
+                  <b>{heading}</b>
                   {sub && <small>{sub}</small>}
                 </span>
               </button>
@@ -232,7 +230,6 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
               </>
             }
           />
-          {chat.topics.length > 0 && <Topics chat={chat} roomId={roomId} onNew={canModerate ? () => void makeTopic() : undefined} />}
           <CallInProgressBar b={b} room={chat.room} title={chat.title} />
           {live && <LiveBar messageId={live.message_id} to={live.to} until={live.until} />}
 
@@ -289,7 +286,7 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
 
         {infoThere && (
           <aside className="rm-info promptly-scroll" data-phone={phone || undefined} data-leaving={infoLeaving || undefined} aria-label={`About ${title}`}>
-            <Info b={b} chat={chat} room={room} view={info ?? lastInfo.current} onView={onInfoView} onClose={() => close("info")} onPhoto={onPhoto} onJump={jumpTo} onPlan={() => setPlanning({})} onTopic={canModerate ? () => void makeTopic() : undefined} canCall={canCall} />
+            <Info b={b} chat={chat} room={room} view={info ?? lastInfo.current} onView={onInfoView} onClose={() => close("info")} onPhoto={onPhoto} onJump={jumpTo} onPlan={() => setPlanning({})} onTopic={canModerate ? make.topic : undefined} onVoice={canModerate && b.voice_available === true ? make.voice : undefined} canCall={canCall} />
           </aside>
         )}
 
@@ -335,54 +332,6 @@ function photoRoom(rooms: Room[], room: Room, id: string): string {
   if (rooms.length < 2) return room.id;
   const { windows } = useRoomsStore.getState();
   return rooms.find((r) => windows[r.id]?.messages.some((m) => m.attachments.some((a) => a.id === id)))?.id ?? room.id;
-}
-
-/** The chat itself, then its topics; an orange dot where something is new. */
-function Topics({ chat, roomId, onNew }: { chat: ChatOf; roomId: string; onNew?: () => void }) {
-  const navigate = useNavigate();
-  const bar = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    bar.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [roomId]);
-  const rooms = [{ ...chat.room, name: "Chat" }, ...chat.topics];
-  // Going to another topic isn't a step further in: Back still goes to the list.
-  const go = (id: string) => id !== roomId && navigate(`/rooms/r/${id}`, { replace: true });
-  return (
-    <div
-      ref={bar}
-      className="rm-topics"
-      role="tablist"
-      aria-label="Topics"
-      onKeyDown={(e) => {
-        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        const at = rooms.findIndex((r) => r.id === roomId);
-        go(rooms[(at + step + rooms.length) % rooms.length].id);
-      }}
-    >
-      {rooms.map((r) => (
-        <button key={r.id} type="button" role="tab" aria-selected={r.id === roomId} tabIndex={r.id === roomId ? 0 : -1} onClick={() => go(r.id)}>
-          <span>
-            {r.name}
-            {r.id !== roomId && r.unread > 0 && (
-              <>
-                <i aria-hidden />
-                <span className="sr-only">, something new</span>
-              </>
-            )}
-          </span>
-        </button>
-      ))}
-      {onNew && (
-        <button type="button" aria-label="New topic" title="New topic" onClick={onNew}>
-          <span>
-            <Plus aria-hidden />
-          </span>
-        </button>
-      )}
-    </div>
-  );
 }
 
 function Photos({ b, roomId, at, onAt, onClose, onReply }: { b: Bootstrap; roomId: string; at: string; onAt: (id: string) => void; onClose: () => void; onReply?: (p: MediaItem) => void }) {

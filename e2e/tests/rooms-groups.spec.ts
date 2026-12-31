@@ -25,6 +25,9 @@ async function bearer(page: Page): Promise<string> {
   return (await seen).headers()["authorization"];
 }
 
+/** One of the group's chats, in the list of its places. */
+const place = (page: Page, name: RegExp) => page.getByRole("navigation", { name: `In ${title}` }).getByRole("button", { name });
+
 /** (On a phone Enter begins a new line, so with the button.) */
 async function say(page: Page, words: string) {
   await box(page).fill(words);
@@ -112,7 +115,7 @@ test("a topic is for the same people, and the list says what was said there", as
   const d = alice.getByRole("dialog", { name: "New topic" });
   await d.getByRole("textbox").fill("Packing");
   await d.getByRole("button", { name: "Make it" }).click();
-  await expect(alice.getByRole("tab", { name: "Packing" })).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+  await expect(place(alice, /^Packing/)).toHaveAttribute("aria-current", "page", { timeout: 15_000 });
   await say(alice, `Sunscreen ${stamp}`);
 
   // Bob, in the list: the group says where it was said.
@@ -120,7 +123,7 @@ test("a topic is for the same people, and the list says what was said there", as
   const line = bob.getByRole("link", { name: new RegExp(title) });
   await expect(line).toContainText(`Sunscreen ${stamp}`, { timeout: 15_000 });
   await line.click();
-  await bob.getByRole("tab", { name: /^Packing/ }).click();
+  await place(bob, /^Packing/).click();
   await expect(row(bob, `Sunscreen ${stamp}`)).toBeVisible();
   expect(space).toBeTruthy();
 });
@@ -273,10 +276,14 @@ test("on a phone, Back goes to the place in the list where you were", async ({ b
     const line = page.getByRole("link", { name: new RegExp(title) });
     await expect(line).toBeVisible({ timeout: 20_000 });
     await line.tap();
-    await expect(box(page)).toBeVisible();
-    // Another topic isn't a step further in.
-    await page.getByRole("tab", { name: /^Packing/ }).tap();
+    // A group with topics opens with the list of them.
+    await place(page, /^Packing/).tap();
     await expect(row(page, `Sunscreen ${stamp}`)).toBeVisible();
+    await page.goBack();
+    await place(page, /^Chat/).tap();
+    await expect(box(page)).toBeVisible();
+    await page.goBack();
+    await expect(place(page, /^Packing/)).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/rooms\/?$/);
     await expect(line).toBeInViewport();

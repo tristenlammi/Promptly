@@ -26,6 +26,8 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: call somebody from their Messenger chat. If they're in your contacts, the phone at the top (and in their panel) offers their number or a call on Promptly, and says which is which. When only the name matches, it asks once whether it's the same person.
 - Rooms: a right click on somebody you searched for has the same menu as in the list, with "Save as contact".
 - Mail: drag a receipt or a newsletter out of its folded line onto a label.
+- Rooms: voice rooms are back. A group can have places to talk that are always there: one click and you're in, nobody's phone rings, and everybody sees who's in it, who's talking, who's muted and who shares a screen. Whoever looks after the group makes the first one behind the group's name; voice rooms from before the new Rooms are there again.
+- Rooms: a group with topics or voice rooms has them listed in a column beside the chat, in place of the tabs. On a phone the group opens with that list. A group with only its one chat stays as it was.
 
 ### Fixed
 

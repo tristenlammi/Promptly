@@ -37,6 +37,7 @@ export function PageHeader<V extends string = string>({
   title,
   onBack,
   backLabel = "Back",
+  backIcon = ArrowLeft,
   aside,
   sections,
   section,
@@ -51,6 +52,8 @@ export function PageHeader<V extends string = string>({
   title: ReactNode;
   onBack?: () => void;
   backLabel?: string;
+  /** Another arrow than the usual one: down, where the page came up. */
+  backIcon?: ComponentType<{ className?: string }>;
   /** Quiet words after the name, on a computer: "128 people". */
   aside?: ReactNode;
   sections?: Segment<V>[];
@@ -77,7 +80,7 @@ export function PageHeader<V extends string = string>({
     <header className={cn("ui-head", className)}>
       <div className="ui-head-line" data-back={goBack || toBoard ? "" : undefined}>
         {toBoard && <BoardButton />}
-        {goBack && <IconButton label={backLabel} icon={ArrowLeft} onClick={goBack} />}
+        {goBack && <IconButton label={backLabel} icon={backIcon} onClick={goBack} />}
         <h1 className="ui-head-title">{title}</h1>
         {aside && !phone && <span className="ui-small shrink-0">{aside}</span>}
         {!phone && parts}

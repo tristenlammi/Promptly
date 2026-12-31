@@ -24,7 +24,7 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
   return useMemo(() => {
     const out: PaletteAction[] = [];
     if (!b || b.voice_available !== true) return out;
-    const joinish = /^(join|voice|hop in|go to)\b\s*/.exec(q);
+    const joinish = /^(join|voice|hop in|go to|go into)\b\s*/.exec(q);
     const term = joinish ? q.slice(joinish[0].length) : q;
     if (q.length >= 2) {
       for (const space of b.spaces) {
@@ -37,8 +37,8 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
           out.push({
             key: `voice-join-${r.id}`,
             icon: <Volume2 className="h-4 w-4" />,
-            title: `${inVoice ? "Switch to" : "Join"} ${r.name}`,
-            detail: `${space.name}, ${people === 0 ? "no one's there yet" : `${people} in voice`}`,
+            title: `Go into ${r.name}`,
+            detail: `${space.name}, ${people === 0 ? "nobody's there yet" : `${people} there now`}`,
             sure: !!joinish && !!term,
             group: "Voice",
             run: async () => {
@@ -66,11 +66,11 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
           },
         });
       }
-      if (says("deafen", "undeafen")) {
+      if (says("deafen", "undeafen", "sound")) {
         out.push({
           key: "voice-deafen",
           icon: s.deafened ? <Headphones className="h-4 w-4" /> : <HeadphoneOff className="h-4 w-4" />,
-          title: s.deafened ? "Undeafen" : "Deafen",
+          title: s.deafened ? "Turn the sound on" : "Turn the sound off",
           detail: `Hear nothing, and mute you too, ${SHORTCUTS.deafen}`,
           sure: q === "deafen" || q === "undeafen",
           group: "Voice",
@@ -84,8 +84,8 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
         out.push({
           key: "voice-leave",
           icon: <PhoneOff className="h-4 w-4" />,
-          title: "Leave voice",
-          detail: "Disconnect from the voice channel",
+          title: "Leave the voice room",
+          detail: "Stop talking there",
           sure: q.startsWith("leave") || q === "disconnect",
           group: "Voice",
           run: async () => {
@@ -99,7 +99,7 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
       out.push({
         key: "voice-settings",
         icon: <Settings className="h-4 w-4" />,
-        title: "Voice & video settings",
+        title: "Microphone and sound",
         detail: "Microphone, noise filter, push to talk",
         sure: false,
         group: "Voice",

@@ -1,8 +1,8 @@
 /**
  * Small pieces the voice UI repeats: an avatar with the speaking ring,
- * the mute / deafen / camera / LIVE icons, the signal bars.
+ * the muted / sound off / camera / sharing icons, the signal bars.
  */
-import { HeadphoneOff, MicOff, Signal, SignalHigh, SignalLow, SignalMedium, Video } from "lucide-react";
+import { HeadphoneOff, MicOff, MonitorUp, Signal, SignalHigh, SignalLow, SignalMedium, Video } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import type { RoomUser } from "@/api/rooms";
@@ -48,7 +48,7 @@ export function VoiceAvatar({
   );
 }
 
-/** Muted, deafened (red when an admin did it), camera, LIVE. */
+/** Muted, sound off (red when somebody did it for them), camera, sharing. */
 export function MemberIcons({ m, className, size = 14 }: { m: VoiceMember; className?: string; size?: number }) {
   const s = { width: size, height: size };
   return (
@@ -59,19 +59,14 @@ export function MemberIcons({ m, className, size = 14 }: { m: VoiceMember; class
         </span>
       )}
       {m.live && (
-        <span
-          className="rounded-[4px] bg-[var(--danger-fill)] px-1 text-xs font-semibold leading-[14px] text-white"
-          title="Live: streaming"
-          aria-label="Live"
-          role="img"
-        >
-          Live
+        <span title="Sharing their screen" aria-label="Sharing their screen" role="img">
+          <MonitorUp style={s} />
         </span>
       )}
       {(m.server_muted || m.muted) && !m.server_deafened && !m.deafened && (
         <span
-          title={m.server_muted ? "Muted by an admin" : "Muted"}
-          aria-label={m.server_muted ? "Muted by an admin" : "Muted"}
+          title={m.server_muted ? "Muted for everyone" : "Muted"}
+          aria-label={m.server_muted ? "Muted for everyone" : "Muted"}
           role="img"
           className={m.server_muted ? "text-[var(--danger)]" : undefined}
         >
@@ -80,8 +75,8 @@ export function MemberIcons({ m, className, size = 14 }: { m: VoiceMember; class
       )}
       {(m.server_deafened || m.deafened) && (
         <span
-          title={m.server_deafened ? "Deafened by an admin" : "Deafened"}
-          aria-label={m.server_deafened ? "Deafened by an admin" : "Deafened"}
+          title={m.server_deafened ? "Sound turned off for them" : "Sound off"}
+          aria-label={m.server_deafened ? "Sound turned off for them" : "Sound off"}
           role="img"
           className={m.server_deafened ? "text-[var(--danger)]" : undefined}
         >

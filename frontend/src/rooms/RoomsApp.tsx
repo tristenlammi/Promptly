@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessagesSquare, Phone, SlidersHorizontal, SquarePen } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Navigate, useLocation, useMatch, useNavigate } from "react-router-dom";
 
 import { roomsApi, type MediaItem, type RoomUser } from "@/api/rooms";
@@ -13,11 +13,14 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchField } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
 import { ListDetail } from "@/components/shared/ListDetail";
-import { PageHeader } from "@/components/shared/PageHeader";
+import { BackContext, PageHeader } from "@/components/shared/PageHeader";
 import { SkeletonAvatarRows } from "@/components/shared/Skeleton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useRecordOpen } from "@/hooks/useRecordOpen";
 import { useCallStore } from "@/rtc/call/store";
+import { seedFromBootstrap } from "@/rtc/ui/directory";
+import { VoicePill } from "@/rtc/ui/VoicePill";
+import { useVoiceLive } from "@/rtc/voice/hooks";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
@@ -29,14 +32,17 @@ import { appMode, connected, OWN, several } from "./apps/model";
 import { SameCard } from "./apps/Same";
 import { ROOMS_ASK } from "./ask";
 import { BOOTSTRAP_KEY, findRoom, totals, upsertRoom } from "./cache";
-import { chatList, chatOf } from "./chats";
+import { chatList, chatOf, hasPlaces } from "./chats";
 import { Chat } from "./components/Chat";
 import { CallDetail, CallsPage, NewCallSheet } from "./components/Calls";
 import { ChatList } from "./components/ChatList";
 import { Hints } from "./components/Hints";
 import { NewChat } from "./components/NewChat";
+import { Places } from "./components/Places";
 import { SearchResults } from "./components/Search";
 import { ShareIn } from "./components/ShareIn";
+import { VoiceCard } from "./components/VoiceCard";
+import { VoiceRoom } from "./components/VoiceRoom";
 import { setIncomingShare, useIncomingShare } from "./incomingShare";
 import { useRoomsEvents } from "./live";
 import { startOutbox } from "./outbox";
@@ -80,12 +86,41 @@ function useVisualViewport(enabled: boolean) {
   return vv;
 }
 
+/** Less room than this beside the list, and a group's places and what's in them
+ *  take turns, as on a phone. */
+const BESIDE_FROM = 600;
+/** And with this, there's room for what's behind the name as well. */
+const ALL_FROM = 900;
+
+/** Is what's beside the list too narrow for two columns, or for three? */
+function useNarrow(phone: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState<"all" | "two" | "one">("all");
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || phone) return;
+    const on = () => {
+      const w = el.getBoundingClientRect().width;
+      const rest = w - Math.min(356, Math.max(280, w * 0.3));
+      setRoom(rest < BESIDE_FROM ? "one" : rest < ALL_FROM ? "two" : "all");
+    };
+    on();
+    const ro = new ResizeObserver(on);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [phone]);
+  return { ref, narrow: !phone && room === "one", tight: !phone && room === "two" };
+}
+
 /**
  * ``/rooms/*``: Promptly Rooms, the family's messenger. One list of chats
  * (people and groups), and the one that's open beside it, or over it on a
  * phone. As the installed Rooms app (own manifest, scope ``/rooms/``) there's
  * nothing of Promptly around it; inside Promptly it's ``embedded``: a page in
  * the frame, whose bar makes way for the message box while a chat is open.
+ *
+ * A group with topics or voice rooms has a column of its own beside them
+ * (``components/Places``); on a phone that's its first page, ``/rooms/g/…``.
  */
 export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
@@ -93,14 +128,26 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
   const phone = useIsMobile();
   const roomId = useMatch("/rooms/r/:roomId")?.params.roomId ?? null;
+  const placesId = useMatch("/rooms/g/:groupId")?.params.groupId ?? null;
+  const openId = roomId ?? placesId;
   const callKey = useMatch("/rooms/calls/:callKey")?.params.callKey ?? null;
   const onCalls = location.pathname.startsWith("/rooms/calls");
   // On a phone the message box takes the bar's place.
-  useOwnBar(phone && !!roomId);
+  useOwnBar(phone && !!openId);
   useAskPage(ROOMS_ASK);
-  useRecordOpen("room", roomId);
   const { data: b, isError, refetch } = useQuery({ queryKey: BOOTSTRAP_KEY, queryFn: roomsApi.bootstrap, staleTime: 30_000 });
   const missed = useCallStore((s) => s.missed);
+  const { ref: mainRef, narrow, tight } = useNarrow(phone);
+  // One at a time: a group's places, or what's in one.
+  const turns = phone || narrow;
+  const callsOn = b?.voice_available === true;
+  // Who's in which voice room, as it changes.
+  useVoiceLive(callsOn);
+  useEffect(() => seedFromBootstrap(b), [b]);
+  const found = findRoom(b, roomId);
+  // Nothing is written in a voice room, so there's nothing to fetch or read.
+  const inVoice = found?.room.kind === "voice";
+  useRecordOpen("room", found && !inVoice ? roomId : null);
   const vv = useVisualViewport(phone && !embedded);
 
   const over = useOver();
@@ -115,7 +162,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   const myLive = useMyLive();
   useSendWhere(myLive.length > 0);
 
-  useRoomsEvents(roomId);
+  useRoomsEvents(inVoice ? null : roomId);
   // Messages that were still waiting to go when the page last closed.
   const meId = b?.me.id ?? null;
   useEffect(() => (meId ? startOutbox(meId, qc) : undefined), [meId, qc]);
@@ -141,9 +188,8 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
       .catch(() => undefined);
   }, []);
 
-  // An address from before (a notification, a link): a voice room that was
-  // put away opens its group's chat.
-  const known = !!findRoom(b, roomId);
+  // An address from before (a notification, a link) may lead somewhere else now.
+  const known = !!found;
   const [lost, setLost] = useState<string | null>(null);
   useEffect(() => {
     if (!b || !roomId || known) return;
@@ -163,20 +209,21 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   }, [!!b, roomId, known]);
 
   useEffect(() => {
-    if (!roomId || !known) return;
+    if (!roomId || !known || inVoice) return;
     try {
       localStorage.setItem(LAST_ROOM_KEY, JSON.stringify(roomId));
     } catch {
       /* storage blocked */
     }
-  }, [roomId, known]);
+  }, [roomId, known, inVoice]);
 
-  const list = useMemo(() => chatList(b, roomId), [b, roomId]);
-  const chat = useMemo(() => chatOf(b, roomId), [b, roomId]);
+  const list = useMemo(() => chatList(b, openId), [b, openId]);
+  const chat = useMemo(() => chatOf(b, openId), [b, openId]);
+  const grouped = hasPlaces(chat);
   const order = useMemo(() => [...list.pinned, ...list.rest], [list]);
 
   // On a computer something is always open: the last one, else the newest.
-  const idle = !!b && !phone && !roomId && !onCalls;
+  const idle = !!b && !phone && !openId && !onCalls;
   useEffect(() => {
     if (!idle || !b) return;
     const last = lastRoom();
@@ -192,14 +239,14 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault();
-      const here = chatOf(b, roomId)?.id;
+      const here = chatOf(b, openId)?.id;
       const at = order.findIndex((c) => c.id === here);
       const next = e.key === "ArrowUp" ? (at <= 0 ? order.length - 1 : at - 1) : (at + 1) % order.length;
       navigate(`/rooms/r/${order[next].id}`);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phone, order, b, roomId, navigate]);
+  }, [phone, order, b, openId, navigate]);
 
   const openChat = useCallback((id: string) => navigate(`/rooms/r/${id}${inList}`), [navigate, inList]);
   const openPerson = async (id: string) => {
@@ -223,9 +270,11 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
     setNewChat({});
   }, [location.pathname, navigate]);
 
-  const callsOn = b?.voice_available === true;
   if (["/rooms", "/rooms/dm", "/rooms/dm/"].includes(location.pathname)) return <Navigate replace to={{ pathname: "/rooms/", search: location.search, hash: location.hash }} />;
+  // A place that isn't there, or that needs no page of its own here.
+  if (placesId && b && !(chat && grouped && turns)) return <Navigate replace to={chat ? `/rooms/r/${chat.id}` : "/rooms/"} />;
   // Calls are off for you.
+  if (inVoice && !callsOn) return <Navigate replace to={chat ? `/rooms/r/${chat.id}` : "/rooms/"} />;
   if (onCalls && b && !callsOn) return <Navigate replace to="/rooms/" />;
 
   let rows: ReactNode;
@@ -234,7 +283,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   } else if (q.trim() && !inQuiet) {
     rows = <SearchResults b={b} q={q} onChat={openChat} onPerson={(id) => void openPerson(id)} onMessage={openMessage} onPhoto={(p: MediaItem) => openMessage(p.room_id, p.seq)} />;
   } else if (inQuiet) {
-    rows = list.quiet.length ? <ChatList b={b} pinned={[]} rest={list.quiet} openId={roomId} search={inList} /> : <EmptyState title="Nothing in Quiet" description="Busy groups and whatever you make quiet gather here." className="mt-10" />;
+    rows = list.quiet.length ? <ChatList b={b} pinned={[]} rest={list.quiet} openId={openId} search={inList} turns={turns} /> : <EmptyState title="Nothing in Quiet" description="Busy groups and whatever you make quiet gather here." className="mt-10" />;
   } else if (!order.length && several(b) && [OWN, ...connected(b).map((a) => a.id)].every((a) => appMode(b, a) === "hide")) {
     rows = <EmptyState title="Every app is hidden" description="Tap an icon above to bring its chats back." className="mt-10" />;
   } else if (!order.length && !list.quiet.length) {
@@ -255,35 +304,48 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
     rows = (
       <>
         <SameCard b={b} />
-        <ChatList b={b} pinned={list.pinned} rest={list.rest} quiet={list.quiet} openId={roomId} onQuiet={() => over.open("list", "quiet")} />
+        <ChatList b={b} pinned={list.pinned} rest={list.rest} quiet={list.quiet} openId={openId} turns={turns} onQuiet={() => over.open("list", "quiet")} />
         <Hints />
       </>
     );
   }
 
+  const toPlaces = () => navigate(`/rooms/g/${chat?.id ?? ""}${inList}`);
+  const voiceRoom = inVoice ? chat?.voice.find((r) => r.id === roomId) : undefined;
+  // A group's places: beside what's open, or in its place.
+  const column = grouped && (!turns || !!placesId);
+  let open: ReactNode = null;
+  if (b && chat && voiceRoom) open = <VoiceRoom key={voiceRoom.id} b={b} chat={chat} room={voiceRoom} phone={phone} />;
+  else if (b && chat && roomId) open = <Chat key={chat.rooms.length > 1 ? chat.key : roomId} b={b} chat={chat} roomId={roomId} phone={phone} beside={column} />;
+  if (open && grouped && narrow) open = <BackContext.Provider value={toPlaces}>{open}</BackContext.Provider>;
+
   const detail =
-    !b || (!roomId && !onCalls) ? null : onCalls ? (
+    !b || (!openId && !onCalls) ? null : onCalls ? (
       callKey ? (
         <CallDetail key={callKey} b={b} callKey={callKey} onBack={() => navigate("/rooms/calls")} />
       ) : (
         <CallsPage b={b} onNewCall={() => setNewCall(true)} />
       )
-    ) : chat && roomId ? (
-      <Chat key={chat.rooms.length > 1 ? chat.key : roomId} b={b} chat={chat} roomId={roomId} phone={phone} />
+    ) : chat && openId ? (
+      <div className="rm-group" data-tight={tight || undefined}>
+        {column && <Places key={`places-${chat.id}`} b={b} chat={chat} phone={phone} beside={!turns} />}
+        {open}
+      </div>
     ) : lost === roomId ? (
       <EmptyState title="This chat isn't here any more" description="It was deleted, or you're not in it." action={<Button onClick={() => navigate("/rooms/")}>Your chats</Button>} className="m-auto" />
     ) : null;
 
   const style: CSSProperties = !embedded && vv ? { position: "fixed", left: 0, right: 0, top: vv.top, height: vv.h } : {};
   return (
-    <div style={style} className={cn("rm bg-[var(--bg)] text-[var(--text)]", embedded ? "h-full min-h-0" : "pl-safe pr-safe", !embedded && !vv && "h-[100dvh]")}>
-      <main id={embedded ? undefined : "main"} data-toast-anchor className="h-full min-h-0">
+    <div style={style} className={cn("rm bg-[var(--bg)] text-[var(--text)]", embedded ? "h-full min-h-0" : "pl-safe pr-safe", "flex flex-col", !embedded && !vv && "h-[100dvh]")}>
+      {phone && !embedded && <VoicePill />}
+      <main ref={mainRef} id={embedded ? undefined : "main"} data-toast-anchor className="min-h-0 flex-1">
         <ListDetail
           label="Your chats"
           detailLabel={onCalls ? "Calls" : "Chat"}
           listWidth="clamp(280px, 30%, 356px)"
-          open={!!roomId || onCalls}
-          onBack={() => navigate(callKey ? "/rooms/calls" : `/rooms/${inList}`)}
+          open={!!openId || onCalls}
+          onBack={() => (roomId && grouped ? toPlaces() : navigate(callKey ? "/rooms/calls" : `/rooms/${inList}`))}
           list={
             <>
               <div className="rm-top">
@@ -291,7 +353,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
                   <PageHeader
                     title={
                       <span className="-ml-2 flex items-center gap-1">
-                        <IconButton label="Back to all chats" icon={ArrowLeft} onClick={() => (phone && !roomId ? over.close("list") : navigate(roomId ? `/rooms/r/${roomId}` : "/rooms/"))} />
+                        <IconButton label="Back to all chats" icon={ArrowLeft} onClick={() => (phone && !openId ? over.close("list") : navigate(roomId ? `/rooms/r/${roomId}` : "/rooms/"))} />
                         Quiet
                       </span>
                     }
@@ -338,6 +400,11 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
                 ))}
               </div>
               {rows}
+              {b && !phone && !column && (
+                <div className="rm-voicefoot">
+                  <VoiceCard b={b} phone={false} />
+                </div>
+              )}
             </>
           }
           detail={detail}
@@ -345,7 +412,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
         />
       </main>
       {/* Somebody's chats of several apps are open together. */}
-      {roomId && (chat && chat.rooms.length > 1 ? chat.rooms.map((r) => r.id) : [roomId]).map((id, i) => <Here key={id} roomId={id} nth={i} />)}
+      {roomId && !inVoice && (chat && chat.rooms.length > 1 ? chat.rooms.map((r) => r.id) : [roomId]).map((id, i) => <Here key={id} roomId={id} nth={i} />)}
       {b && incoming && incoming.roomId === null && <ShareIn share={incoming} b={b} />}
       {b && (
         <NewChat

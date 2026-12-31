@@ -90,7 +90,7 @@ export function GoLiveSheet() {
     <Sheet
       open={open}
       onClose={close}
-      title="Go Live"
+      title="Share the screen"
       size="md"
       footer={
         <div className="flex w-full items-center justify-end gap-2" style={VOICE_ACCENT_STYLE}>
@@ -98,7 +98,7 @@ export function GoLiveSheet() {
             Cancel
           </ItemButton>
           <ItemButton variant="primary" onClick={() => void start()} disabled={busy} icon={<MonitorUp className="h-4 w-4" />} data-testid="go-live-start">
-            {busy ? "Choose in your browser…" : "Go Live"}
+            {busy ? "Choose in your browser…" : "Share"}
           </ItemButton>
         </div>
       }
