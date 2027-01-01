@@ -618,7 +618,7 @@ async def test_promptly_without_a_model(client, people, monkeypatch):
     await promptly.answer(uuid.UUID(q["id"]))
     last = (await client.get(f"/api/rooms/rooms/{room}/messages", headers=H(ann))).json()["messages"][-1]
     # Only the one who asked is told, on their own message: nothing is posted.
-    assert last["id"] == q["id"] and "no AI model set up" in last["meta"]["unanswered"]
+    assert last["id"] == q["id"] and "AI isn't set up yet" in last["meta"]["unanswered"]
     theirs = (await client.get(f"/api/rooms/rooms/{room}/messages", headers=H(bob))).json()["messages"][-1]
     assert theirs["id"] == q["id"] and "unanswered" not in theirs["meta"]
 
