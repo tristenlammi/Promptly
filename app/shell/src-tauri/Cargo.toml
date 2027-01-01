@@ -78,10 +78,13 @@ zeroize = "1"
 
 [target.'cfg(not(windows))'.dependencies]
 notify-rust = "=4.19.0"
-# GTK is already loaded by the web view; the XDG portal backend would add a D-Bus dependency.
-rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rfd = { version = "0.15", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# GTK is already loaded by the web view; the XDG portal backend would add a D-Bus dependency.
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 # The place of the two web views in the window, and failed loads. The versions Tauri uses.
 gtk = "0.18"
 webkit2gtk = "2.0"

@@ -82,8 +82,14 @@ pub fn show_as(
         note.body(body);
     }
     note.action("default", "Open");
+    #[cfg(target_os = "linux")]
     if silent {
         note.hint(notify_rust::Hint::SuppressSound(true));
+    }
+    // A Mac's notification is silent until it is given a sound.
+    #[cfg(target_os = "macos")]
+    if !silent {
+        note.sound_name("default");
     }
     let handle = note.show().map_err(|e| {
         tracing::warn!("notification failed: {e}");

@@ -1,0 +1,188 @@
+name: Mac app
+
+# The desktop app (app/) on a Mac. There is no Mac to build it on, so GitHub's are the build
+# machine.
+#
+#   engine, shell : the Rust tests, apart so that a shell that does not compile hides nothing of
+#            the engine's.
+#   ui     : the UI's checks, and the core journey through the real engine and the built UI, with
+#            the scripted agent.
+#   app    : builds Promptly.app and the .dmg, opens it the way a person does, and keeps a
+#            picture of it.
+#
+# Standard runners only (free on a public repository). Nothing here reads a secret, signs with
+# an Apple account or publishes: the app is signed "ad hoc", which a Mac needs to run it at all,
+# and opens elsewhere only after the person allows it in System Settings.
+
+on:
+  push:
+    branches: [main, mac-app]
+    paths:
+      - "app/**"
+      - ".github/workflows/mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  engine:
+    name: Engine tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version && sw_vers
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          cache-on-failure: true
+
+      - name: Rust tests (every crate but the shell)
+        run: cargo test --workspace --exclude pp-shell --no-fail-fast
+
+  shell:
+    name: Shell tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version && sw_vers
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          cache-on-failure: true
+
+      - name: Rust tests
+        run: cargo test -p pp-shell --no-fail-fast
+
+  ui:
+    name: UI checks and the core journey
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version && sw_vers
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          cache-on-failure: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+
+      - name: "UI: packages"
+        working-directory: app/ui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the UI and the engine
+        run: |
+          npm --prefix ui run build & ui=$!
+          cargo build -p pp-engine-bin
+          wait $ui
+
+      - name: Typecheck, lint and tests
+        if: ${{ !cancelled() }}
+        working-directory: app/ui
+        run: npm run typecheck && npm run lint && npm test
+
+      - name: The core journey (the real engine and UI, in Chrome)
+        if: ${{ !cancelled() }}
+        run: npm --prefix e2e test
+
+  app:
+    name: Build and open the app
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          cache-on-failure: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+
+      - name: "UI: packages"
+        working-directory: app/ui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Promptly.app and the .dmg
+        working-directory: app/shell/src-tauri
+        run: npx --yes @tauri-apps/cli@2 build --verbose
+
+      - name: Look at what was built
+        run: |
+          app=target/release/bundle/macos/Promptly.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          plutil -p "$app/Contents/Info.plist"
+          lipo -archs "$app/Contents/MacOS/promptly"
+          ls -l target/release/bundle/dmg
+
+      - name: Open it
+        run: ./scripts/mac-open.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen"
+
+      - name: Keep the pictures and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-seen
+          path: ${{ runner.temp }}/seen
+          if-no-files-found: ignore
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: app/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

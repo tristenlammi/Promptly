@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-/** The browser to use: PP_E2E_BROWSER, else the usual places on Windows and Linux. */
+/** The browser to use: PP_E2E_BROWSER, else the usual places on Windows, Mac and Linux. */
 export function findBrowser() {
   const env = process.env.PP_E2E_BROWSER;
   if (env) return env;
@@ -17,7 +17,12 @@ export function findBrowser() {
           "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
           "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
         ]
-      : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
+      : process.platform === "darwin"
+        ? [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+          ]
+        : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
   const found = candidates.find((p) => existsSync(p));
   if (!found) throw new Error("No Edge or Chrome found. Set PP_E2E_BROWSER to the browser's program.");
   return found;

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Opens a built Promptly.app on a Mac as the Finder does (not from this shell, whose PATH a real
+# start does not have), on a data folder of its own with the scripted agent, and checks that the
+# window and its page came up, that it stays up, and that it ends and leaves nothing running.
+#
+#   scripts/mac-open.sh <Promptly.app> <folder for pictures and the log>
+set -euo pipefail
+app="$(cd "$1" && pwd)"
+mkdir -p "$2"
+seen="$(cd "$2" && pwd)"
+program="$app/Contents/MacOS/promptly"
+data="$(mktemp -d)"
+
+running() { pgrep -f "$program" || true; }
+tell() { echo "--- $*"; }
+fail() {
+  echo "FAILED: $*" >&2
+  cat "$seen"/*.log 2>/dev/null || true
+  ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
+  cp ~/Library/Logs/DiagnosticReports/promptly* "$seen" 2>/dev/null || true
+  pkill -9 -f "$program" 2>/dev/null || true
+  exit 1
+}
+logged() { # logged "text" seconds
+  for _ in $(seq "$2"); do
+    if grep -q "$1" "$seen"/*.log 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+[ -z "$(running)" ] || fail "it is running already"
+open -n "$app" --env "PP_DATA_DIR=$data" --env "PP_LOG_DIR=$seen" --env PP_FAKE_PROVIDER=1
+
+logged "window opened" 60 || fail "no window after a minute"
+logged "page loaded" 60 || fail "the window's page did not load"
+sleep 8
+screencapture -x "$seen/window.png" || tell "no picture could be taken"
+[ -n "$(running)" ] || fail "it ended by itself"
+tell "it runs: $(running | tr '\n' ' ')"
+
+osascript -e 'with timeout of 20 seconds' -e 'tell application id "org.promptly.projects" to quit' -e 'end timeout' ||
+  tell "the quit was not answered"
+for _ in $(seq 20); do
+  [ -z "$(running)" ] && break
+  sleep 1
+done
+[ -z "$(running)" ] || fail "it did not quit"
+rm -rf "$data"
+cat "$seen"/*.log
+tell "opened, stayed and quit"
