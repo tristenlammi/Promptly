@@ -43,9 +43,14 @@ menu() { mac "click menu item \"$2\" of menu 1 of menu bar item \"$1\" of menu b
 windows() { mac 'get count of windows'; }
 has_windows() { [ "$(windows)" = "$1" ]; }
 sheet() { mac 'get count of sheets of window 1' | grep -q '[1-9]'; }
+# The system asks the person something, over everything else. They say yes.
+allow() { osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' >/dev/null 2>&1; }
+escape() { allow; mac 'key code 53' >/dev/null; }
+closed() { escape; ! sheet; }
 width() { grep '^width' "$work/said" | tail -1 | cut -d' ' -f2; }
 
 serve
+until_ 10 curl -sf "http://localhost:$port/api/health" || fail "the stand-in does not answer"
 mark
 start
 check "the server's page is there" 60 says "loaded; was here before: false"
@@ -68,13 +73,17 @@ mark; page select; sleep 1; press c; press v; check "⌘C and ⌘V" 5 says "past
 
 page download; check "a file comes down" 10 grep -q "from the server" ~/Downloads/mac-use.txt
 page blob; check "a file made in the page comes down" 10 grep -q "made in the page" ~/Downloads/mac-use-made.txt
-page print; check "the page can be printed" 10 sheet; pic print; mac 'key code 53' >/dev/null; until_ 5 no sheet
-page paper; check "so can what it made in a frame" 10 sheet; sleep 1.5; pic paper; mac 'key code 53' >/dev/null; until_ 5 no sheet
-press p; check "⌘P prints too" 10 sheet; mac 'key code 53' >/dev/null; until_ 5 no sheet
+mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"; sleep 1; pic badge
+page notify; sleep 2; pic notification-asked
+osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of window 1' 2>&1 | head -c 3000; echo
+osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get {role, subrole, description, name of actions} of UI elements of window 1' 2>&1 | head -c 3000; echo
+osascript -e 'tell application "System Events" to get name of every process whose background only is false or name contains "otif"' 2>&1; echo
+sleep 2; page badge; page where; sleep 4; pic notification; grep '^desktop_notify\|^where' "$work/said" | sed 's/^/  /'
 
-mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"
-page where; sleep 5; grep '^where' "$work/said" | sed 's/^/  /'
-page notify; sleep 3; pic notification
+page print; check "the page can be printed" 10 sheet; sleep 1; allow; sleep 1; pic print
+check "and that be given up" 5 closed
+page paper; check "so can what it made in a frame" 10 sheet; sleep 2; pic paper; check "and given up" 5 closed
+press p; check "⌘P prints too" 10 sheet; check "and that be given up too" 5 closed
 
 press 2; sleep 1.5; pic projects
 press ,; sleep 1.5; pic settings

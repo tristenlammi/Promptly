@@ -920,6 +920,8 @@ describe("projects", () => {
 
   it("tells which worktrees stay on disk when a project is removed, and removes them when asked", async () => {
     const user = await renderSidebar();
+    // Before the spy, which would otherwise call itself.
+    const original = env.engine.call.bind(env.engine);
     const spy = vi.spyOn(env.engine, "call");
     // Left alone: they are listed, with where they are.
     await user.click(screen.getByRole("button", { name: "Actions for acme-web" }));
@@ -940,7 +942,6 @@ describe("projects", () => {
     await user.click(await screen.findByRole("menuitem", { name: /Remove from the app/ }));
     dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Also remove .*worktree/ }));
-    const original = env.engine.call.bind(env.engine);
     spy.mockImplementation(((method: string, params: unknown) => {
       if (method === "projects.remove") {
         return Promise.resolve({

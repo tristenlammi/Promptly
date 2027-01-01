@@ -266,7 +266,7 @@ pub fn as_on_a_mac<'a>(
     builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(13.0, 20.0))
+        .traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
         .data_store_identifier(store(keeps))
         // Nothing on the app's own page listens or looks.
         .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
