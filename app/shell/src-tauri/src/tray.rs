@@ -105,12 +105,32 @@ pub fn refresh_badge(app: &AppHandle) {
             shell.promptly.feed.status().booking.working,
         )));
     }
+    #[cfg(target_os = "macos")]
+    if count > 0 {
+        ask_for_the_dock(app);
+    }
     for window in apart::windows(app) {
         #[cfg(windows)]
         let _ = window.set_overlay_icon((count > 0).then(dot));
         #[cfg(not(windows))]
         let _ = window.set_badge_count((count > 0).then_some(count as i64));
     }
+}
+
+/// A Mac shows a number on the app's icon in the Dock only once the person has allowed
+/// notifications, and one from before is not shown afterwards: it is set again. Once a run.
+#[cfg(target_os = "macos")]
+fn ask_for_the_dock(app: &AppHandle) {
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    ASKED.call_once(|| {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if crate::mac::notes::allowed().is_ok() {
+                let inner = app.clone();
+                let _ = app.run_on_main_thread(move || refresh_badge(&inner));
+            }
+        });
+    });
 }
 
 /// A small round dot, drawn here so there is no extra image to ship.

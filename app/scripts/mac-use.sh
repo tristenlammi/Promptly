@@ -73,19 +73,6 @@ mark; page select; sleep 1; press c; press v; check "⌘C and ⌘V" 5 says "past
 
 page download; check "a file comes down" 10 grep -q "from the server" ~/Downloads/mac-use.txt
 page blob; check "a file made in the page comes down" 10 grep -q "made in the page" ~/Downloads/mac-use-made.txt
-# GitHub's Macs have it switched off, and without it no one can be asked or told anything.
-if ! pgrep -x NotificationCenter >/dev/null; then
-  launchctl enable "gui/$UID/com.apple.notificationcenterui"
-  launchctl bootstrap "gui/$UID" /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
-  sleep 3
-fi
-pgrep -lx NotificationCenter
-badge() { osascript -e 'tell application "System Events" to tell process "Dock" to get value of attribute "AXStatusLabel" of UI element "Promptly" of list 1' 2>&1; }
-banner() { osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of window 1' 2>&1 | head -c 2500; echo; }
-mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"; sleep 1; echo "badge: $(badge)"; pic badge
-page notify; sleep 2; pic notification-asked; banner
-sleep 2; page badge; page where; sleep 4; pic notification; grep '^desktop_notify\|^where' "$work/said" | sed 's/^/  /'
-
 page print; check "the page can be printed" 10 sheet; sleep 1; allow; sleep 1; pic print
 check "and that be given up" 5 closed
 page paper; check "so can what it made in a frame" 10 sheet; sleep 2; pic paper; check "and given up" 5 closed
@@ -115,6 +102,26 @@ pic found
 mac 'click menu item "Quit Promptly" of menu 1 of menu bar item "Promptly" of menu bar 1' >/dev/null
 check "Quit quits" 20 no running
 mark; start; check "the sign-in is still there the next time" 40 says "loaded; was here before: true"
+
+badge() { osascript -e 'tell application "System Events" to tell process "Dock" to get value of attribute "AXStatusLabel" of UI element "Promptly" of list 1' 2>&1; }
+shows() { [ "$(badge)" = "$1" ]; }
+mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"
+# GitHub's Macs have what shows notifications switched off, and their screen does not show the
+# question. That the person was asked is in the system's log, and their yes goes into its own file.
+# Nobody's own Mac is to be written to like this.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  centre() { open -a /System/Library/CoreServices/NotificationCenter.app; }
+  centre
+  asked() { log show --last 1m --predicate 'process == "usernoted"' --style compact | grep -q "request for permission for org.promptly.projects"; }
+  check "for which the person is asked" 5 asked
+  python3 "$here/mac-allow.py" || fail "no yes could be given"
+  press q; until_ 20 no running
+  killall usernoted NotificationCenter cfprefsd; sleep 2; centre; sleep 1
+  mark; start; until_ 40 says loaded
+  page badge; check "then it is on the app's icon" 10 shows 3
+  mark; page notify; check "and a notification can be sent" 10 says "desktop_notify null"
+  sleep 1; pic allowed
+fi
 press q; check "⌘Q quits" 20 no running
 if logged "the app ended"; then good "in good order"; else fail "in good order"; fi
 

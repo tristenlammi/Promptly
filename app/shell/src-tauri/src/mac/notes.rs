@@ -1,5 +1,5 @@
-//! Notifications. The person is asked whether Promptly may send any when the first one comes;
-//! after that the system answers by itself.
+//! Notifications. The person is asked whether Promptly may send any when the first one comes, or
+//! the first number for the Dock, which needs the same yes; after that the system answers by itself.
 
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -81,11 +81,11 @@ pub fn start(clicked: impl Fn(String) + Send + Sync + 'static) {
     std::mem::forget(notes);
 }
 
-/// Shows one. Blocking, and for as long as the person is being asked.
-pub fn show(name: &str, title: &str, body: &str, silent: bool) -> Result<(), String> {
-    const FAILED: &str = "The notification could not be shown.";
-    let centre = centre().ok_or(FAILED)?;
+const FAILED: &str = "The notification could not be shown.";
 
+/// May the app send any? Blocking, and for as long as the person is being asked.
+pub fn allowed() -> Result<(), String> {
+    let centre = centre().ok_or(FAILED)?;
     let (tx, rx) = channel::<Result<(), String>>();
     let answer = once(tx);
     let asked = RcBlock::new(move |yes: Bool, error: *mut NSError| {
@@ -107,7 +107,13 @@ pub fn show(name: &str, title: &str, body: &str, silent: bool) -> Result<(), Str
             | UNAuthorizationOptions::Badge,
         &asked,
     );
-    rx.recv_timeout(ASKED).map_err(|_| FAILED)??;
+    rx.recv_timeout(ASKED).map_err(|_| FAILED)?
+}
+
+/// Shows one. Blocking, as [`allowed`] is.
+pub fn show(name: &str, title: &str, body: &str, silent: bool) -> Result<(), String> {
+    allowed()?;
+    let centre = centre().ok_or(FAILED)?;
 
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(title));
