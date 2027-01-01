@@ -140,7 +140,7 @@ test.describe("app navigation", () => {
     await expect(bar).toBeVisible({ timeout: 30_000 });
     await expect(bar.getByRole("link", { name: "Board", exact: true })).toHaveAttribute("href", "/today");
     await expect(bar.getByRole("link", { name: "Passwords", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(bar.getByRole("link", { name: "Chats", exact: true })).toHaveAttribute("href", "/chat");
+    await expect(bar.getByRole("link", { name: "Ask", exact: true })).toHaveAttribute("href", "/chat");
     await expect(bar.getByRole("link", { name: /^You/ })).toHaveAttribute("href", "/settings");
     // Never covered by the dock: the page ends above it, once it has come in.
     await expect.poll(async () => {

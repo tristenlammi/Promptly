@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Phone, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Users, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, LayoutGrid, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Phone, Pill, Plane, Plus, Receipt, Snowflake, StickyNote, Stethoscope, Sun, Users, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
 import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
 import type { BellLine } from "@/api/bell";
@@ -927,7 +927,7 @@ function AutomationsTile({ a, room }: { a: Has<"automations">; room: Room }) {
 
 function DiscoverTile({ apps, room }: { apps: TodayData["discover"]; room: Room }) {
   return (
-    <Tile mark={<Mark icon={Sparkles} colour="#C2613E" size={22} />} title="More for your board" to="/apps/store">
+    <Tile mark={<Mark icon={LayoutGrid} colour={APP_COLOURS.settings} size={22} />} title="More for your board" to="/apps/store">
       {apps.slice(0, room.set ? holds(room, 46) : 4).map((a) => (
         <Line key={a.kind} to="/apps/store" lead={<AppMark app={a.kind} />} title={a.name} second={a.why} />
       ))}

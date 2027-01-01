@@ -27,15 +27,16 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   });
   expect(made.ok(), await made.text()).toBe(true);
 
-  // The admin resets it from Settings, This Promptly, People. No email on this server, so
-  // only the temporary password can be chosen.
+  // The admin resets it from Settings, This Promptly, People. No email on this server:
+  // a link to hand over (back-in.spec.ts), or a temporary password.
   await admin.goto("/settings/server/people");
   await admin.getByRole("searchbox", { name: "Search users" }).fill(username);
   await admin.getByRole("button", { name: `More actions for ${username}` }).click();
   await admin.getByRole("button", { name: /Reset password/ }).click();
-  const dialog = admin.getByRole("dialog", { name: "Reset password" });
-  await expect(dialog.getByRole("radio", { name: /Email them a reset link/ })).toBeDisabled();
-  await expect(dialog.getByRole("radio", { name: /Set a temporary password/ })).toBeChecked();
+  const dialog = admin.getByRole("dialog", { name: `Get ${username} back in` });
+  await expect(dialog.getByRole("radio", { name: /Email them a link/ })).toBeDisabled();
+  await expect(dialog.getByRole("radio", { name: /Make a link for them/ })).toBeChecked();
+  await dialog.getByRole("radio", { name: /Set a temporary password/ }).click();
   const temp = `Temp-${stamp}-pass!42`;
   await dialog.getByRole("textbox", { name: /Temporary password/ }).fill(temp);
   await dialog.getByRole("textbox", { name: /Confirm password/ }).fill(temp);

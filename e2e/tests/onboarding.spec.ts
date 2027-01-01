@@ -91,7 +91,9 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
   await page.getByRole("button", { name: "Start using Promptly" }).click();
   await expect(welcome).toHaveCount(0);
   await expect(page).toHaveURL(/\/today$/);
-  await expect(page.getByTestId("today-install-nudge")).toBeVisible();
+  // Their first days, and not two things to set up at once.
+  await expect(page.getByTestId("today-beginning")).toBeVisible();
+  await expect(page.getByTestId("today-install-nudge")).toHaveCount(0);
 
   // Answered once: signing in again goes to the usual place, no welcome.
   await page.goto("/chat");

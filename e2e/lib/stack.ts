@@ -128,3 +128,25 @@ asyncio.run(main())
 `;
   execFileSync("docker", ["exec", "-i", BACKEND, "python", "-"], { input: py, stdio: ["pipe", "pipe", "pipe"] });
 }
+
+/** Run ``body`` (the inside of an async function with a database session
+ *  ``db`` and SQLAlchemy's ``text``) in the backend, for what only time
+ *  brings: somebody who joined days ago, a limit another spec used up. */
+export function inBackend(body: string): void {
+  const py = `
+import asyncio
+import app.db_models  # noqa: F401
+from redis.asyncio import from_url
+from sqlalchemy import text
+from app.config import get_settings
+from app.database import SessionLocal
+async def main():
+    redis = from_url(get_settings().REDIS_URL)
+    async with SessionLocal() as db:
+${body.replace(/^/gm, "        ")}
+        await db.commit()
+    await redis.aclose()
+asyncio.run(main())
+`;
+  docker(["exec", "-i", BACKEND, "python", "-"], py);
+}

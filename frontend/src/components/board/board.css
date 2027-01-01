@@ -84,3 +84,22 @@
 /* A few tiles don't hang from the top of a tall window. */
 .board-mid { margin-block: auto; }
 @media (max-width: 768px) { .board-mid { margin-block: 0; } }
+
+/* A new person's first days (components/today/Beginning.tsx). */
+.bg-people { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 10px -8px 0; }
+.bg-person { display: flex; width: 78px; flex-direction: column; align-items: center; gap: 7px; padding: 8px 2px 6px; border-radius: 16px; color: var(--text); text-decoration: none; outline: none; transition: background-color var(--motion-fast); }
+.bg-person:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.bg-face { position: relative; display: grid; width: 56px; height: 56px; place-items: center; border-radius: 50%; transition: transform var(--motion-base) var(--ease-out); }
+.bg-person:active .bg-face { transform: scale(0.94); }
+.bg-person[aria-busy] .bg-face { opacity: 0.6; }
+.bg-count { background: var(--well); color: var(--text-muted); font-size: 15px; font-weight: 500; }
+.bg-badge { position: absolute; right: -5px; bottom: -3px; display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--card); box-shadow: var(--shadow-sm), 0 0 0 1px var(--border); font-size: 13px; line-height: 1; }
+.bg-badge[data-done] { background: var(--accent); box-shadow: 0 0 0 2px var(--card); color: var(--on-accent); animation: bg-pop var(--motion-slow) var(--ease-out); }
+@keyframes bg-pop { from { transform: scale(0.4); } 60% { transform: scale(1.15); } }
+.bg-name { max-width: 100%; overflow: hidden; font-size: 12.5px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.bg-more { display: grid; gap: 14px; margin-top: 12px; }
+.bg-people + .bg-more { padding-top: 14px; box-shadow: inset 0 1px 0 var(--line); }
+.bg-part { display: flex; min-width: 0; flex-direction: column; gap: 9px; }
+@media (hover: hover) { .bg-person:not(:disabled):hover { background: var(--hover); } }
+@media (min-width: 769px) { .bg-more[data-two] { grid-template-columns: auto minmax(0, 1fr); gap: 28px; } }
+@media (prefers-reduced-motion: reduce) { .bg-badge[data-done] { animation: none; } .bg-person:active .bg-face { transform: none; } }

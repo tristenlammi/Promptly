@@ -6,7 +6,8 @@ import { filesApi } from "@/api/files";
 import { MyFilesPicker } from "@/components/admin/MyFilesPicker";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -42,7 +43,7 @@ export function GenerateDeckDialog({
 
   const go = async () => {
     if (!providerId || !modelId) {
-      toast.error(NO_MODEL_MESSAGE);
+      toast.error(noModelWords());
       return;
     }
     setBusy(true);

@@ -393,22 +393,33 @@ class MembersIn(BaseModel):
 @router.post("/spaces/{space_id}/members")
 async def add_members(space_id: uuid.UUID, body: MembersIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     space, _me = await _managed(db, space_id, user, "add people")
+    added, ok = await put_in(db, space, user, body.user_ids, history=body.history)
+    return {"added": [str(u) for u in added], "skipped": [str(u) for u in body.user_ids if u not in ok]}
+
+
+async def put_in(
+    db: AsyncSession, space: RoomSpace, user: User, user_ids: list[uuid.UUID], *, history: bool, welcome: bool = True
+) -> tuple[list[uuid.UUID], set[uuid.UUID]]:
+    """``user``, who looks after the group, adds these people. Commits, and
+    says so in the chat (``welcome=False``: no notification each, for somebody
+    who's joining Promptly this minute). Who was added, and who could be."""
     existing = set(await core.space_member_ids(db, space.id))
-    ok = await _addable(db, user, set(body.user_ids))
-    added = [u for u in dict.fromkeys(body.user_ids) if u in ok and u not in existing]
+    ok = await _addable(db, user, set(user_ids))
+    added = [u for u in dict.fromkeys(user_ids) if u in ok and u not in existing]
     if len(existing) + len(added) > MAX_PEOPLE:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"A group has at most {MAX_PEOPLE} people")
     msg = room = None
     if added:
         room = await main_room(db, space)
-        await _join(db, space, added, history=body.history)
-        msg = await line(db, room, user, "added", people=added, text="history" if body.history else "", unread_for=added)
+        await _join(db, space, added, history=history)
+        msg = await line(db, room, user, "added", people=added, text="history" if history else "", unread_for=added)
     await db.commit()
     await changed(db, space.id)
     if msg is not None:
         await _say(db, room, msg)
-        spawn(_welcome(space.id, added, user.id), name=f"rooms-welcome-{space.id}")
-    return {"added": [str(u) for u in added], "skipped": [str(u) for u in body.user_ids if u not in ok]}
+        if welcome:
+            spawn(_welcome(space.id, added, user.id), name=f"rooms-welcome-{space.id}")
+    return added, ok
 
 
 class RoleIn(BaseModel):

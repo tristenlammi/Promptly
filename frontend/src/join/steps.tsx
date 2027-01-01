@@ -3,15 +3,16 @@ import { Bell, Camera, Smartphone } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { authApi } from "@/api/auth";
-import { calendarApi } from "@/api/calendar";
 import { devicesApi } from "@/api/devices";
 import { joinApi, type MySetup } from "@/api/invites";
 import { notificationsApi } from "@/api/notifications";
 import { roomsApi } from "@/api/rooms";
 import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { usePolling } from "@/hooks/usePolling";
 import { usePushSubscription } from "@/hooks/usePushSubscription";
 import { nativePushLink, rememberNativePush, syncNativePushCover } from "@/lib/androidPush";
+import { openedByAndroidApp } from "@/lib/appLaunch";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import { useAuthStore } from "@/store/authStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -30,37 +31,12 @@ export interface StepProps {
   device: Device;
   /** This is the app on the phone, not a page in its browser. */
   inApp: boolean;
+  /** Opened from what Today offers, not while joining. */
+  offered?: boolean;
 }
 
 const stepDone = (setup: MySetup, key: string) => setup.steps.some((s) => s.key === key && s.state === "done");
 const hostName = (setup: MySetup) => setup.invited_by?.username ?? "the person who runs Promptly";
-
-/** Ask again every couple of seconds while the page is open and looked at. */
-function usePolling(on: boolean, look: () => Promise<void>, every = 2500) {
-  const latest = useRef(look);
-  latest.current = look;
-  useEffect(() => {
-    if (!on) return;
-    let live = true;
-    let t: number;
-    const go = async () => {
-      if (!live) return;
-      if (document.visibilityState === "visible") {
-        try {
-          await latest.current();
-        } catch {
-          /* the next one */
-        }
-      }
-      if (live) t = window.setTimeout(() => void go(), every);
-    };
-    t = window.setTimeout(() => void go(), every);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [on, every]);
-}
 
 /** After a link that hands over to the app: did anything open? The page is
  *  hidden within a moment when it did; a phone without the app does nothing. */
@@ -162,7 +138,7 @@ export function PictureStep({ onNext }: { onNext: () => void }) {
 
 // ------------------------------------------------------------------ on a computer: go on with the phone
 
-export function PhoneStep({ onDone, onLater }: StepProps) {
+export function PhoneStep({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const [code, setCode] = useState<{ code: string; qr: string } | null>(null);
   const [state, setState] = useState<"waiting" | "used" | "expired">("waiting");
   const [error, setError] = useState<string | null>(null);
@@ -197,21 +173,16 @@ export function PhoneStep({ onDone, onLater }: StepProps) {
             <Smartphone aria-hidden />
           </IconBadge>
         }
-        title="Carry on, on your phone"
-        actions={
-          <>
-            <Main onClick={onDone}>Done here</Main>
-            <Quiet onClick={onLater}>Do a few things here too</Quiet>
-          </>
-        }
+        title="It’s on your phone now"
+        actions={<Main onClick={onDone}>Done</Main>}
       >
-        <Words>It’s signed in as you, and knows where you were.</Words>
+        <Words>Signed in there as you. Look at your phone for the last bit.</Words>
       </Page>
     );
   }
 
   return (
-    <Page id="phone" title="Now your phone" actions={<Quiet onClick={onLater}>Carry on here instead</Quiet>}>
+    <Page id="phone" title="On your phone too" actions={<Quiet onClick={onBack}>Back</Quiet>}>
       <Words>Point its camera at this. It opens Promptly there, already signed in as you.</Words>
       <div className="mt-7 flex h-60 w-60 items-center justify-center rounded-3xl bg-white p-4 shadow-[var(--shadow-md)]">
         {code && state === "waiting" ? (
@@ -239,7 +210,7 @@ interface Apk {
   size_bytes?: number;
 }
 
-export function AppStep({ onDone, onKnown, onLater, setup, device }: StepProps) {
+export function AppStep({ onDone, onKnown, onLater, setup, device, offered }: StepProps) {
   const install = useInstallPrompt();
   const username = useAuthStore((s) => s.user?.username);
   const { data: apk, isLoading } = useQuery({
@@ -298,7 +269,7 @@ export function AppStep({ onDone, onKnown, onLater, setup, device }: StepProps) 
 
   if (apk) {
     // Which icons it puts on the phone to begin with; the app asks first.
-    const apps = ["rooms", "calendar", ...(setup.steps.some((s) => s.key === "photos") ? ["photos"] : [])].join(",");
+    const apps = ["rooms", "calendar", ...(setup.offers.photos ? ["photos"] : [])].join(",");
     const connect = `promptlyapp://setup?server=${encodeURIComponent(location.origin)}&apps=${encodeURIComponent(apps)}`;
     if (stage === "open") {
       return (
@@ -342,11 +313,11 @@ export function AppStep({ onDone, onKnown, onLater, setup, device }: StepProps) 
             <Main href="/downloads/Promptly.apk" download onClick={() => window.setTimeout(() => setStage("open"), 600)}>
               Download
             </Main>
-            <Quiet onClick={onLater}>Later</Quiet>
+            {offered ? <Quiet onClick={onKnown}>I have it already</Quiet> : <Quiet onClick={onLater}>Later</Quiet>}
           </>
         }
       >
-        <Words>For your messages, your calendar and keeping your photos safe.</Words>
+        <Words>{offered ? "It’s what copies your photos to Promptly, by itself." : "That’s how your phone can tell you about messages here."}</Words>
         {!!apk.size_bytes && (
           <Words className="mt-2 text-sm">{Math.round(apk.size_bytes / 1048576)} MB, so best on Wi-Fi.</Words>
         )}
@@ -382,7 +353,7 @@ export function AppStep({ onDone, onKnown, onLater, setup, device }: StepProps) 
 
 // ------------------------------------------------------------------ photos
 
-export function PhotosStep({ onDone, onKnown, onLater, setup, device }: StepProps) {
+export function PhotosStep({ onDone, onKnown, onLater, device }: StepProps) {
   const [code, setCode] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -411,8 +382,8 @@ export function PhotosStep({ onDone, onKnown, onLater, setup, device }: StepProp
         title="Your photos"
         actions={
           <>
-            <Main onClick={onKnown}>Good to know</Main>
-            <Quiet onClick={onLater}>Remind me later</Quiet>
+            <Main onClick={onKnown}>Open Photos</Main>
+            <Quiet onClick={onLater}>Later</Quiet>
           </>
         }
       >
@@ -421,7 +392,7 @@ export function PhotosStep({ onDone, onKnown, onLater, setup, device }: StepProp
         </Words>
         <Words className="text-sm">
           An iPhone doesn’t let Promptly do that by itself in the background. PhotoSync, an app you can buy, does: you’ll
-          find how under your name, in Devices.
+          find how in Settings, under Phones and apps.
         </Words>
       </Page>
     );
@@ -461,9 +432,7 @@ export function PhotosStep({ onDone, onKnown, onLater, setup, device }: StepProp
       </Words>
       {slow && (
         <Words className="text-sm">
-          {stepDone(setup, "app")
-            ? "Pick your camera folder in the app, then come back. We’ll see it here."
-            : "Did nothing open? This one needs the app first. You can do both later from your Today page."}
+          Pick your camera folder in the app, then come back. We’ll see it here. Did nothing open? Then the app isn’t on this phone yet.
         </Words>
       )}
       {error && <Trouble>{error}</Trouble>}
@@ -485,7 +454,7 @@ export function NotificationsStep({ onDone, onLater, setup, device, inApp }: Ste
     return () => window.clearTimeout(t);
   }, []);
   const asking = push.loading && !silent;
-  const viaApp = device === "android" && stepDone(setup, "app");
+  const viaApp = device === "android" && (stepDone(setup, "app") || openedByAndroidApp());
   const badge = (
     <IconBadge>
       <Bell aria-hidden />
@@ -619,46 +588,6 @@ export function PasswordsStep({ onLater, setup }: StepProps) {
         {hostName(setup)}.
       </Words>
       <Words className="text-sm">Takes about three minutes. You’ll come back here after.</Words>
-    </Page>
-  );
-}
-
-// ------------------------------------------------------------------ calendar
-
-export function CalendarStep({ onKnown, onLater }: StepProps) {
-  const { data, isError } = useQuery({ queryKey: ["join-calendars"], queryFn: calendarApi.bootstrap, staleTime: 60_000 });
-  const mine = data?.calendars.filter((c) => c.personal && c.role === "owner") ?? [];
-  const shared = data?.calendars.filter((c) => !mine.includes(c)) ?? [];
-  return (
-    <Page
-      id="calendar"
-      badge={<AppBadge src="/item-icons/calendar-192.png" />}
-      title="Your calendar"
-      actions={
-        <>
-          <Main onClick={onKnown}>Looks good</Main>
-          <Quiet onClick={onLater}>Later</Quiet>
-        </>
-      }
-    >
-      <Words>
-        {shared.length
-          ? "One that’s only yours, and what you share here, side by side."
-          : "It’s only yours. Invite someone to a plan and they’ll see that one."}
-      </Words>
-      {data && !isError && (
-        <ul className="mt-6 w-full max-w-[22rem] divide-y divide-[var(--border)] rounded-2xl bg-[var(--surface)] px-4 text-left shadow-[var(--shadow-sm)]">
-          {[...mine, ...shared].map((c) => (
-            <li key={c.id} className="flex items-center gap-3 py-3.5">
-              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-[0.9375rem]">{c.name}</span>
-              <span className="shrink-0 text-sm text-[var(--text-muted)]">
-                {c.personal && c.role === "owner" ? "Only you" : c.role === "viewer" ? "To look at" : "Shared"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </Page>
   );
 }

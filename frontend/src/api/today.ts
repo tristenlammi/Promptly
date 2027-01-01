@@ -1,4 +1,5 @@
 import { apiClient } from "@/api/client";
+import type { OfferKey } from "./invites";
 import type { PhotoItem } from "@/api/photos";
 
 /**
@@ -422,7 +423,24 @@ export interface TodayData {
   weather?: TodayWeather | null;
   progress: { done: number; total: number; pct: number } | null;
   discover: { kind: string; name: string; why: string }[];
+  /** A new person's first days: only what's still worth doing. */
+  beginning?: TodayBeginning | null;
+  /** What to offer after those, the best first. */
+  offers?: OfferKey[];
 }
+
+export interface TodayBeginning {
+  people: { id: string; username: string; avatar_url: string | null; color: string; name: string; hi: boolean }[];
+  more: number;
+  photo: boolean;
+  ask: boolean;
+}
+
+export const beginningApi = {
+  async close(): Promise<void> {
+    await apiClient.post("/today/beginning/close");
+  },
+};
 
 export interface EverydaySearch {
   mail?: { id: string; subject: string; from: string; at: string; url: string }[];

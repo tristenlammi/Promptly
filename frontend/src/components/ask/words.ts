@@ -5,7 +5,7 @@ import type { AskPage } from "./context";
 /** Pages that aren't an app in the dock. */
 const NAMES: Record<string, string> = {
   today: "Today",
-  chat: "Chats",
+  chat: "Ask",
   files: "Files",
   photos: "Photos",
   workspaces: "Workspaces",

@@ -158,7 +158,7 @@ async def answer(ask_id: uuid.UUID) -> uuid.UUID | None:
             try:
                 provider, model_id = await model_for(db, asker)
             except LookupError:
-                why = "There's no AI model set up for you yet. Pick one in Settings."
+                why = "Promptly's AI isn't set up yet. Ask whoever looks after this Promptly."
             except Exception as e:  # noqa: BLE001 — resolve_model raises HTTPException
                 logger.info("@promptly has no model in %s: %s", room.id, e)
                 why = "Your AI model isn't available. Pick another in Settings."

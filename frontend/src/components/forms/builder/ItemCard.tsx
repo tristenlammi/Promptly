@@ -19,7 +19,8 @@ import {
 import { forwardRef, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { editorAiApi } from "@/api/editorAi";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { useMapsReady } from "@/maps/useMapsReady";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -903,7 +904,7 @@ function SuggestOptions({
       return;
     }
     if (!providerId || !modelId) {
-      toast.error(NO_MODEL_MESSAGE);
+      toast.error(noModelWords());
       return;
     }
     setBusy(true);

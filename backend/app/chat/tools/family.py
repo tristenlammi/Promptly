@@ -19,10 +19,7 @@ from app.chat.tools.base import Tool, ToolContext, ToolResult
 
 WORDS = {
     "app": "the app on their phone",
-    "photos": "photo backup",
     "notifications": "notifications",
-    "passwords": "their password vault",
-    "calendar": "their calendar",
     "hi": "saying hi",
 }
 
@@ -47,8 +44,8 @@ class FamilySetupTool(Tool):
         "invite|add + mum|mom|dad|someone|him|her|them|family|promptly|guest|child|kids|account",
     )
     description = (
-        "Who has been invited to this Promptly, who has joined, and which setup steps are left (the app, photo backup, "
-        "notifications…). Use for 'has Sam joined yet?', 'how do I add my mum?', 'what do I still have to set up?'."
+        "Who has been invited to this Promptly, who has joined, and which setup steps are left (the app, "
+        "notifications, saying hi). Use for 'has Sam joined yet?', 'how do I add my mum?', 'what do I still have to set up?'."
     )
     parameters: dict[str, Any] = {"type": "object", "properties": {}}
 
@@ -61,7 +58,7 @@ class FamilySetupTool(Tool):
         own = await setup.load(ctx.db, ctx.user)
         if own is not None:
             mine = setup.steps_out(own)
-            if any(s["state"] != "done" for s in mine):
+            if own.finished_at is None and any(s["state"] != "done" for s in mine):
                 lines.append(f"The user's own setup. Left: {_steps(mine, False)}. They can go on with it at /welcome.")
             else:
                 lines.append("The user's own setup is done.")

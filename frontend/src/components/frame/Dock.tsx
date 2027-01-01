@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Sparkles, Tag, Tags } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Search, Tag, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
@@ -10,7 +10,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTyping } from "@/hooks/useTyping";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useBellCount, useBellLive } from "@/hooks/useBell";
-import type { NavApp } from "@/items/builtInApps";
+import { barApps, barFits, type NavApp } from "@/items/builtInApps";
 import { useAllApps, useNavApps } from "@/items/navApps";
 import { desktopLook } from "@/lib/desktop";
 import { useAuthStore } from "@/store/authStore";
@@ -88,7 +88,8 @@ function useWindow(): { width: number; low: boolean; tight: boolean } {
 
 /**
  * The dock: the board, your apps, the box to find and ask in, all apps, and
- * you. A phone has the same as a bar: your first two apps, the box, all apps.
+ * you. A phone has the same as a bar: Ask and Rooms (or whatever you put first),
+ * a third app where there is room, the box, all apps.
  *
  * WHEN IT IS THERE. Always, and the page ends above it, so it never covers
  * anything. On a computer it is as wide on every page, so an icon is always
@@ -110,8 +111,9 @@ export function Dock() {
   const closeAsk = useAsk((s) => s.setOpen);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { apps, toggle, reorder, iconStyle } = useNavApps();
+  const { apps: docked, pinned: kept, toggle, reorder, iconStyle } = useNavApps();
   const { all, ready } = useAllApps();
+  const apps = useMemo(() => (phone ? barApps(docked, kept, all) : docked), [phone, docked, kept, all]);
   const page = useFrame((s) => s.page);
   const current = appAt(pathname, page, all, ready);
   const names = useDockNames();
@@ -145,7 +147,7 @@ export function Dock() {
   const live = cards.length > 0;
   const slot = named ? 68 : 52;
   const rest = 28 + 20 + slot * 3 + 26 + 256 + (live ? 200 : 0);
-  const fits = phone ? (live ? 1 : 2) : Math.max(2, Math.floor((width - rest) / slot));
+  const fits = phone ? barFits(width, live) : Math.max(2, Math.floor((width - rest) / slot));
   const pinned = apps.slice(0, fits);
   // The app that is open but not in the dock stands at the end, while it's open.
   const extra = phone ? undefined : current && !pinned.some((p) => p.id === current.id) ? current : undefined;
@@ -168,7 +170,7 @@ export function Dock() {
         { type: "divider" },
         at > 0 && { label: "Move left", icon: ArrowLeft, onSelect: () => move(-1) },
         at >= 0 && at < ids.length - 1 && { label: "Move right", icon: ArrowRight, onSelect: () => move(1) },
-        at >= 0 ? { label: "Take off the dock", icon: PinOff, onSelect: () => void toggle(target.id) } : { label: "Keep in the dock", icon: Pin, onSelect: () => void toggle(target.id) },
+        at >= 0 ? { label: "Take off the dock", icon: PinOff, onSelect: () => void toggle(target.id, false) } : { label: "Keep in the dock", icon: Pin, onSelect: () => void toggle(target.id, true) },
         iconStyle === "color" && colourItem(target),
         { type: "divider" },
         !phone && !low && { label: names.names ? "Hide the names" : "Show the names", icon: names.names ? Tag : Tags, onSelect: () => names.choose(!names.names) },
@@ -286,7 +288,7 @@ export function Dock() {
         {!phone && live && <LivePill cards={cards} />}
         <span className="dock-asks" data-small={small || undefined}>
           <button type="button" onClick={() => openBox()} aria-label={small ? "Ask or find anything" : undefined} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
-            <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+            <Search className="h-[17px] w-[17px]" aria-hidden />
             <span>{phone || small ? "Ask or find" : "Ask or find anything"}</span>
           </button>
           {!phone && (

@@ -13,7 +13,7 @@ import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 
 import { itemsApi, type LauncherApp } from "./api";
-import { BUILT_IN_APPS, DOCK_MARK, dockIds, inAppOrder, visibleBuiltInApps, visibleCoreApps, type NavApp } from "./builtInApps";
+import { BUILT_IN_APPS, DOCK_MARK, dockIds, toggled, inAppOrder, visibleBuiltInApps, visibleCoreApps, type NavApp } from "./builtInApps";
 import { itemIcon } from "./itemIcons";
 
 export { BUILT_IN_APPS, type NavApp };
@@ -91,7 +91,7 @@ export function useNavApps() {
     }
   };
 
-  const toggle = (id: string) => save(pinned.includes(id) ? pinned.filter((k) => k !== id) : [...pinned, id]);
+  const toggle = (id: string, on = !pinned.includes(id)) => save(toggled(pinned, id, on));
 
   /** Put the dock's apps in this order. Ones that can't be shown right now
    *  (an app that's gone) keep their place at the end. */

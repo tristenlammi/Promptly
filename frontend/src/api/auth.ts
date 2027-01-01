@@ -184,5 +184,5 @@ export interface SecurityEvent {
   user_agent: string;
   by_admin: boolean;
   admin_name: string | null;
-  via: "sso" | "reset_link" | "awaiting_mfa" | "edit" | null;
+  via: "sso" | "reset_link" | "awaiting_mfa" | "edit" | "back_in_link" | "other_device" | "own" | "yes" | "no" | null;
 }

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
+import { BackInPage } from "@/components/account/BackInAsk";
 import { AskHost } from "@/components/ask/AskHost";
 import { Frame } from "@/components/frame/Frame";
 import { isOwnAppWindow, launchedAppKey } from "@/lib/appLaunch";
@@ -9,7 +10,7 @@ import { UpdateBanner } from "@/components/layout/UpdateBanner";
 import { ConfirmHost } from "@/components/shared/ConfirmDialog";
 import { PromptHost } from "@/components/shared/PromptDialog";
 import { LoginPage } from "@/pages/LoginPage";
-import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/PasswordResetPages";
+import { ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from "@/pages/PasswordResetPages";
 import { MfaEnrollPage } from "@/pages/MfaEnrollPage";
 import { MfaVerifyPage } from "@/pages/MfaVerifyPage";
 import { SetupPage, setupInProgress, singleSetupStep } from "@/pages/SetupPage";
@@ -462,7 +463,7 @@ function useResumeSetup(status: string) {
 
 /** Someone who joined with an invite and hasn't been through the setup pages
  *  yet gets them first when Promptly opens (its default pages only: a link
- *  they followed is kept). Once per opening; "Finish later" ends it. */
+ *  they followed is kept). Once per opening; "Skip" ends it. */
 function useSetupPagesFirst(status: string) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -706,6 +707,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         {/* The landing page itself enforces any password / sign-in
             requirements via the backend, so we let the route
             through without the global redirect-to-login. */}
@@ -966,6 +968,9 @@ export default function App() {
           </Suspense>
         }
       />
+      {/* The link mailed to a new email address; "Is this you?" from a notification. */}
+      <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+      <Route path="/back-in/:id" element={<BackInPage />} />
       {voiceHarnessEnabled() && (
         <Route
           path="/dev/voice"

@@ -9,6 +9,7 @@ import { apiClient } from "@/api/client";
 import { mfaApi } from "@/api/mfa";
 import type { MfaStatus, MfaTrustedDevice } from "@/api/types";
 import { ChangePasswordPanel } from "@/components/account/ChangePasswordPanel";
+import { MyEmailRow } from "@/components/account/MyEmail";
 import { DeviceGuide } from "@/components/account/DeviceGuide";
 import { PrivacyStatementPanel } from "@/components/account/PrivacyStatementPanel";
 import { formatRelativeTime } from "@/components/files/helpers";
@@ -49,6 +50,7 @@ export function Safe() {
             Change
           </Button>
         </Row>
+        <MyEmailRow />
         <TwoStep />
         <Row at="sign-out-everywhere" title="Sign out on every device" detail="For a lost phone, or a computer that isn't yours.">
           <SignOutEverywhere />
@@ -595,11 +597,15 @@ const WORDS: Record<string, string> = {
   role_changed: "Role changed",
   email_changed: "Email address changed",
   sso_linked: "Single sign-on linked to your account",
+  back_in_link_made: "A link to choose a new password was made for you",
+  back_in_link_used: "That link was used",
 };
 
 function what(e: SecurityEvent): string {
   if (e.kind === "login_success") return e.via === "awaiting_mfa" ? "Signed in with single sign-on, then asked for a code" : e.via === "sso" ? "Signed in with single sign-on" : "Signed in";
-  if (e.kind === "password_change") return e.via === "reset_link" ? "Password changed with a reset link" : "Password changed";
+  if (e.kind === "password_change") return e.via === "reset_link" ? "Password changed with a reset link" : e.via === "back_in_link" ? "Password changed with an administrator's link" : e.via === "other_device" ? "Password changed, with a yes from another device" : "Password changed";
+  if (e.kind === "back_in_answered") return e.via === "yes" ? "You let another device in without the password" : "You didn't let another device in";
+  if (e.kind === "email_changed" && e.via === "own") return "You changed your email address";
   if (e.kind === "password_reset_by_admin") return e.via === "edit" ? "Password set to a temporary one" : "Password reset to a temporary one";
   return WORDS[e.kind] ?? e.kind.replace(/_/g, " ");
 }

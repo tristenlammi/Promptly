@@ -1,27 +1,25 @@
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { joinApi, type Welcome } from "@/api/invites";
-import { PasswordChecklist, passwordMeetsRules } from "@/components/account/PasswordChecklist";
+import { passwordMeetsRules } from "@/components/account/PasswordChecklist";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
 import { useAuthStore } from "@/store/authStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { BackPage } from "./BackPage";
+import { statusOf } from "./ChoosePassword";
+import { FIELD, NewPassword } from "./NewPassword";
 import { Frame, Main, Page, Quiet, Trouble, Words } from "./parts";
 import { useArrive } from "./signIn";
 import { forgetTicket, takeTicket, type Ticket } from "./ticket";
 
 const NAME_OK = /^[A-Za-z0-9_.-]{3,64}$/;
 
-function statusOf(e: unknown): number | undefined {
-  return (e as { response?: { status?: number } })?.response?.status;
-}
-
 /**
- * ``/join#…``: someone opening their invite (no sign-in), or a phone taking
- * over from the computer. A hello, a password, and they're in; the rest is
+ * ``/join#…``: someone opening their invite (no sign-in), a phone taking over
+ * from the computer, or a link back in (``BackPage``). A hello, a password, and they're in; the rest is
  * the setup pages (``SetupPages``).
  */
 export function JoinPage() {
@@ -50,7 +48,7 @@ export function JoinPage() {
 
   const signedIn = !!me;
   useEffect(() => {
-    if (!ticket) return;
+    if (!ticket || ticket.kind === "back") return;
     if (signedIn && ticket.kind === "phone") return;
     // Once per ticket and try: a phone's code works a single time, and
     // React runs effects twice in development.
@@ -69,7 +67,7 @@ export function JoinPage() {
         .phone(ticket.secret)
         .then((res) => {
           forgetTicket();
-          arrive(res, "/welcome");
+          arrive(res, "/welcome?phone=1");
         })
         .catch(failed);
     } else {
@@ -80,9 +78,12 @@ export function JoinPage() {
     }
   }, [ticket, attempt, signedIn, arrive]);
 
+  if (ticket?.kind === "back") return <BackPage key={ticket.secret} token={ticket.secret} />;
+
   if (me && (!ticket || ticket.kind === "phone")) {
     forgetTicket();
-    return <Navigate to="/welcome" replace />;
+    // Signing in draws this once more before ``arrive`` has gone anywhere.
+    return <Navigate to={ticket ? "/welcome?phone=1" : "/welcome"} replace />;
   }
 
   if (problem) {
@@ -181,7 +182,6 @@ function Join({
   const [username, setUsername] = useState(welcome.username);
   const [naming, setNaming] = useState(!welcome.username);
   const [password, setPassword] = useState("");
-  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -227,9 +227,6 @@ function Join({
     }
   };
 
-  const field =
-    "h-[3.25rem] w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-[1.0625rem] text-[var(--text)] outline-none transition focus:border-[var(--highlight)]";
-
   return (
     <Frame>
       <form id="join-form" onSubmit={(e) => void submit(e)} className="flex flex-1 flex-col">
@@ -272,7 +269,7 @@ function Join({
                 autoCorrect="off"
                 spellCheck={false}
                 maxLength={64}
-                className={field}
+                className={FIELD}
               />
               {naming && username.length > 0 && !nameOk && (
                 <span className="mt-1.5 block text-xs text-[var(--text-muted)]">
@@ -280,34 +277,7 @@ function Join({
                 </span>
               )}
             </label>
-            <label className="block">
-              <span className={naming ? "mb-1.5 block text-sm text-[var(--text-muted)]" : "sr-only"}>Password</span>
-              <span className="relative block">
-                <input
-                  type={shown ? "text" : "password"}
-                  name="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                  autoCapitalize="none"
-                  maxLength={policy.max_length}
-                  aria-describedby="join-rules"
-                  placeholder={naming ? undefined : "Password"}
-                  className={`${field} pr-14`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShown((v) => !v)}
-                  aria-label={shown ? "Hide password" : "Show password"}
-                  className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                >
-                  {shown ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </span>
-            </label>
-            <div className="pl-1">
-              <PasswordChecklist id="join-rules" password={password} minLength={policy.min_length} />
-            </div>
+            <NewPassword value={password} onChange={setPassword} label={naming ? "Password" : undefined} />
           </div>
           {error && <Trouble>{error}</Trouble>}
         </Page>

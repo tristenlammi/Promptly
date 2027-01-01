@@ -89,10 +89,10 @@ export function ModelSelector({ compact = false }: ModelSelectorProps) {
 
   if (available.length === 0) {
     // Only an admin can add one: for anyone else a button would lead nowhere.
-    if (!isAdmin) return <span className="ui-small" title="An admin can add one">No model yet</span>;
+    if (!isAdmin) return <span className="ui-small" title="Ask whoever looks after this Promptly">No AI yet</span>;
     return (
       <Button size="sm" onClick={() => navigate("/settings/server/models")}>
-        Set up a model
+        Set up the AI
       </Button>
     );
   }

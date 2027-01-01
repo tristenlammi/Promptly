@@ -1194,8 +1194,8 @@ export function ChatPage({
   // The model selector pill in the header actions is the single source of
   // model identity — repeating it as a subtitle (and again in the empty
   // state) had the name on screen three times. Subtitle only carries the
-  // attention-worthy "nothing configured" case.
-  const subtitle = selectedModel ? undefined : "No model selected";
+  // case where there are some and none is chosen.
+  const subtitle = selectedModel || modelStatus === "none" ? undefined : "No model selected";
 
   // Show the live chat pane whenever the store has any messages (including
   // optimistic ones) or we're mid-stream. Falling back to the server-side
@@ -1462,7 +1462,8 @@ export function ChatPage({
                 onAutoCompact={id ? handleAutoCompact : undefined}
               />
             )}
-            <ModelSelector compact={isMobile} />
+            {/* The empty page says it, with the same way to set it up. */}
+            {!(modelStatus === "none" && !hasMessages) && <ModelSelector compact={isMobile} />}
           </div>
         }
       />
@@ -1639,13 +1640,13 @@ export function ChatPage({
               placeholder={
                 talkOpen
                   ? "Talking. Use Type instead in the Talk panel."
-                  : selectedModel
+                  : modelStatus !== "none"
                   ? // The @-hint wraps the single-row mobile composer onto
                     // two lines — keep it desktop-only.
                     isMobile
                     ? "Message Promptly..."
                     : "Message Promptly... (@ to reference a chat)"
-                  : "Configure a model in the Models tab first"
+                  : "No AI here yet"
               }
             />
           ) : (

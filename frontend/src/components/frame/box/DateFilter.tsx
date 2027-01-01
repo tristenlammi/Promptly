@@ -27,8 +27,8 @@ export function DateFilter({ value, onChange }: { value: DateRange | null; onCha
   };
   return (
     <>
-      <IconButton ref={setButton} label="Chats by date" icon={CalendarSearch} active={!!value} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
-      <Popover open={open} onClose={() => setOpen(false)} anchor={button} placement="top-end" className="w-60 p-1.5" role="dialog" aria-label="Chats by date">
+      <IconButton ref={setButton} label="Your chats by date" icon={CalendarSearch} active={!!value} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      <Popover open={open} onClose={() => setOpen(false)} anchor={button} placement="top-end" className="w-60 p-1.5" role="dialog" aria-label="Your chats by date">
         {PRESETS.map((p) => (
           <button key={p.key} type="button" className="ui-menu-row w-full" onClick={() => pick(p.build())}>
             <span className="flex-1">{p.label}</span>

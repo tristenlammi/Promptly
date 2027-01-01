@@ -3,7 +3,8 @@ import type { WorkbookInstance } from "@fortune-sheet/react";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 
 import { editorAiApi, type SheetAiResult } from "@/api/editorAi";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
@@ -121,7 +122,7 @@ export function SheetAiPanel({
     meta: Record<string, unknown>
   ) => {
     if (!providerId || !modelId) {
-      toast.error(NO_MODEL_MESSAGE);
+      toast.error(noModelWords());
       return;
     }
     setBusy(true);

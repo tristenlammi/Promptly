@@ -109,7 +109,7 @@ export const SECTIONS: SectionDef[] = [
         ...Object.keys(APP_SETTINGS).map((id): Setting => [`app-${id}`, `${APP_NAMES[id]} settings`, APP_WORDS[id]]),
         ["show-workspaces", "Show Workspaces", "hide page"], ["show-places", "Show Places", "hide page"], ["show-tasks", "Show AI tasks", "hide automations page"], ["get-apps", "Get more apps", "store"], ["install", "On your phone and computer", "install android iphone windows app"],
       ] },
-      { id: "chats", name: "Chats and Ask", second: "Its model, the web, and how it answers", words: "ai defaults", settings: [["default-model", "Model", "default ai"], ["tools", "It may do things", "tools actions"], ["web-search", "Search the web", "internet"], ["instructions", "How it should answer", "custom instructions system prompt"], ["saved-prompts", "Saved prompts", "templates snippets commands"]] },
+      { id: "chats", name: "Ask", second: "Its model, the web, and how it answers", words: "chats ai defaults", settings: [["default-model", "Model", "default ai"], ["tools", "It may do things", "tools actions"], ["web-search", "Search the web", "internet"], ["instructions", "How it should answer", "custom instructions system prompt"], ["saved-prompts", "Saved prompts", "templates snippets commands"]] },
       { id: "talk", name: "Talking with Promptly", second: "Its voice, and your day read to you", words: "voice speak read aloud", settings: [
         ["tts-voice", "Voice", "read aloud speak sound"], ["tts-speed", "Speed", "faster slower"], ["talk-turns", "When it answers", "hands free tap turn"], ["talk-interrupt", "To stop it", "interrupt"], ["talk-captions", "Show the words", "captions subtitles"], ["briefing", "Read me my day", "morning briefing weather sleep events bills birthdays"],
         ["talk-save", "Keep what you talked about", "save temporary"], ["talk-locked", "From a locked phone, by Bluetooth", "car headset button"],
@@ -141,7 +141,7 @@ export const SECTIONS: SectionDef[] = [
     icon: ShieldCheck,
     words: "security",
     pages: [
-      { id: "", name: "Passwords and devices", settings: [["password", "Your password", "change"], ["two-step", "Two-step verification", "mfa 2fa two factor authenticator code"], ["backup-codes", "Backup codes", "recovery"], ["sign-out-everywhere", "Sign out on every device", "log out lost phone sessions"], ["trusted-devices", "Devices that skip the code", "remembered trusted"], ["vault", "Saved passwords", "vault logins"]] },
+      { id: "", name: "Passwords and devices", settings: [["password", "Your password", "change"], ["email", "Your email address", "recovery forgot password address mail"], ["two-step", "Two-step verification", "mfa 2fa two factor authenticator code"], ["backup-codes", "Backup codes", "recovery"], ["sign-out-everywhere", "Sign out on every device", "log out lost phone sessions"], ["trusted-devices", "Devices that skip the code", "remembered trusted"], ["vault", "Saved passwords", "vault logins"]] },
       { id: "devices", name: "Phones and apps", second: "What is connected, and how to connect", words: "devices pair sync", settings: [["app-passwords", "Connected phones and apps", "app password photosync foldersync webdav rclone finder widgets watch health"], ["vault-devices", "Connected to your vault", "passwords browser"]] },
       { id: "activity", name: "Recent activity", second: "Sign-ins and changes", words: "history log privacy", settings: [] },
     ],

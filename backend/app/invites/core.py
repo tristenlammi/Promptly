@@ -26,6 +26,7 @@ from fastapi import HTTPException, Request, status
 from limits import parse
 from sqlalchemy import and_, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
 from app.auth.models import User
@@ -41,13 +42,15 @@ KINDS = ("adult", "child", "guest")
 # One answer for a link that never was, was used, was taken back or is too old.
 DEAD = "This link doesn't work any more."
 
-# In the order they're offered. "hi" is always last.
-STEPS: dict[str, tuple[str, ...]] = {
-    "adult": ("app", "photos", "notifications", "passwords", "calendar", "hi"),
-    "child": ("app", "photos", "notifications", "calendar", "hi"),
-    "guest": ("app", "notifications", "hi"),
-}
-ORDER = STEPS["adult"]
+# In the order they're shown (a picture of them comes before). "app" is only
+# shown where nothing works without it: on an iPhone, and where a phone has to
+# have it for notifications. What else is there waits until they've looked
+# around: it's offered on Today some days later, one thing at a time.
+ORDER = ("app", "notifications", "hi")
+STEPS: dict[str, tuple[str, ...]] = {"adult": ORDER, "child": ORDER, "guest": ORDER}
+# A guest doesn't keep their photos or passwords here; a child has no vault.
+OFFERS: dict[str, tuple[str, ...]] = {"adult": ("photos", "passwords"), "child": ("photos",), "guest": ()}
+OFFER_ORDER = ("notifications", "photos", "passwords")
 
 # A child's or guest's AI use in a day, unless the server's own limit is lower.
 CHILD_DAILY_TOKENS = 300_000
@@ -249,6 +252,48 @@ async def put_on_calendars(db: AsyncSession, inv: Invite, user: User) -> None:
             if str(c.id) in wanted:
                 db.add(CalMember(calendar_id=c.id, user_id=user.id, role=role))
     await db.flush()
+
+
+# ------------------------------------------------------------------ groups in Rooms
+
+
+async def own_groups(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Any, int]]:
+    """The groups in Rooms this person may put somebody in, and how many
+    people each has: the ones they look after (``rooms/groups.py``)."""
+    from app.rooms.models import RoomSpace, RoomSpaceMember
+
+    anyone = aliased(RoomSpaceMember)
+    people = (
+        select(func.count()).select_from(anyone).where(anyone.space_id == RoomSpace.id).correlate(RoomSpace).scalar_subquery()
+    )
+    rows = await db.execute(
+        select(RoomSpace, people)
+        .join(RoomSpaceMember, RoomSpaceMember.space_id == RoomSpace.id)
+        .where(
+            RoomSpaceMember.user_id == user_id,
+            RoomSpaceMember.role.in_(("owner", "admin")),
+            RoomSpace.gone.is_(None),
+        )
+        .order_by(RoomSpace.created_at)
+    )
+    return [(space, n) for space, n in rows.all()]
+
+
+async def put_in_groups(db: AsyncSession, inv: Invite, user: User) -> None:
+    """Into the groups that were ticked, as if the inviter did it by hand now:
+    only what they still look after, with the same line in the chat."""
+    from app.rooms import groups
+
+    wanted = {g["id"]: bool(g.get("history")) for g in inv.groups or []}
+    inviter = await db.get(User, inv.created_by) if inv.created_by else None
+    if not wanted or inviter is None:
+        return
+    for space, _ in await own_groups(db, inviter.id):
+        if str(space.id) in wanted:
+            try:
+                await groups.put_in(db, space, inviter, [user.id], history=wanted[str(space.id)], welcome=False)
+            except HTTPException:  # full by now; the others still count
+                continue
 
 
 # ------------------------------------------------------------------ tries

@@ -547,6 +547,11 @@ export function UsersPanel() {
             : Promise.resolve()
         }
         canEmail={!!appSettings?.smtp_configured && modal.kind === "reset" && !!modal.user.email}
+        onMakeLink={
+          modal.kind === "reset" && modal.user.id !== currentUserId
+            ? () => adminApi.backInLink(modal.user.id)
+            : undefined
+        }
         onSendLink={async () => {
           if (modal.kind !== "reset") return;
           await sendResetLink.mutateAsync(modal.user.id);

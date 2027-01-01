@@ -82,7 +82,7 @@ export function ArchivePage() {
       <PageHeader
         title="Archived chats"
         onBack={() => navigate("/chat")}
-        backLabel="Back to Chats"
+        backLabel="Back to Ask"
         end={(filtered.length > 0 || !!query) && <SearchField value={query} onChange={setQuery} label="Search archived chats" placeholder="Search" className="w-44 sm:w-64" />}
       />
 

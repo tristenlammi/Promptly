@@ -146,6 +146,12 @@ EVENT_WORKSPACE_ITEM_DELETED = "workspace_item_deleted"
 EVENT_INVITE_MADE = "invite_made"
 EVENT_INVITE_TAKEN_BACK = "invite_taken_back"
 EVENT_INVITE_USED = "invite_used"
+# Getting back in (app/back_in). An admin made a one-time link for somebody
+# (``detail``: ``by_admin``), it was used (``made_by``), or the person
+# answered a request on a device they were signed in on ("yes" / "no").
+EVENT_BACK_IN_LINK_MADE = "back_in_link_made"
+EVENT_BACK_IN_LINK_USED = "back_in_link_used"
+EVENT_BACK_IN_ANSWERED = "back_in_answered"
 
 
 class AuthEvent(UUIDPKMixin, CreatedAtMixin, Base):

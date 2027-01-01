@@ -41,11 +41,19 @@ def _multi_user() -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Promptly is set up for one person.")
 
 
+class GroupIn(BaseModel):
+    id: uuid.UUID
+    # May they read what was said before they came?
+    history: bool = False
+
+
 class InviteIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     kind: Literal["adult", "child", "guest"] = "adult"
     family: str | None = Field(default=None, max_length=80)
     calendar_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    # Groups in Rooms they join: only ones you look after count.
+    groups: list[GroupIn] = Field(default_factory=list, max_length=50)
     # Where the page is open: what the link starts with.
     origin: str = Field(min_length=8, max_length=300)
     # Both, or it's refused: an invite makes an admin only when that was
@@ -133,6 +141,7 @@ async def new_invite(db: AsyncSession = Depends(get_db), actor: User = Depends(r
         "calendars": [
             {"id": str(c.id), "name": c.name, "color": c.color, "suggested": c in pick} for c in calendars
         ],
+        "groups": await _groups(db, actor, family),
     }
 
 
@@ -158,6 +167,7 @@ async def make_invite(
     if len(waiting) >= MAX_WAITING:
         raise HTTPException(status.HTTP_409_CONFLICT, "There are a lot of unused invites. Take some back first.")
     mine = {str(c.id) for c in await core.own_shared_calendars(db, actor.id)}
+    led = {str(space.id) for space, _ in await core.own_groups(db, actor.id)}
     token = core.new_token()
     inv = Invite(
         name=body.name,
@@ -165,6 +175,7 @@ async def make_invite(
         kind=body.kind,
         role="admin" if body.admin else "user",
         calendar_ids=[str(i) for i in body.calendar_ids if str(i) in mine],
+        groups=[{"id": str(g.id), "history": g.history} for g in body.groups if str(g.id) in led],
         token_hash=core.token_hash(token),
         created_by=actor.id,
         expires_at=core.now() + core.EXPIRES,
@@ -214,6 +225,31 @@ async def take_back(
     inv.revoked_at = core.now()
     await _note(db, request, actor, EVENT_INVITE_TAKEN_BACK, inv)
     await db.commit()
+
+
+async def _groups(db: AsyncSession, actor: User, family: str) -> list[dict[str, Any]]:
+    """The groups in Rooms the admin looks after: theirs, never anybody
+    else's. "suggested": the family's own, when its name says so."""
+    from app.rooms import groups, names
+
+    found = [(space, n) for space, n in await core.own_groups(db, actor.id) if n < groups.MAX_PEOPLE]
+    out = []
+    for space, n in found:
+        room = await groups.main_room(db, space)
+        called = await names.label(db, actor.id, room)
+        name = called.name
+        likely = "family" in name.lower() or name.lower() == family.lower()
+        out.append(
+            {
+                "id": str(space.id),
+                "name": name,
+                "emoji": space.emoji,
+                "color": space.color,
+                "people": n,
+                "suggested": likely,
+            }
+        )
+    return out
 
 
 async def _waiting(db: AsyncSession, invite_id: uuid.UUID) -> Invite:

@@ -459,32 +459,33 @@ async def test_the_steps(client, db, admin):
     sam = await _sam(client, db, admin)
     h = _auth(sam)
     s = (await client.get("/api/join/setup", headers=h)).json()
-    assert [x["key"] for x in s["steps"]] == ["app", "photos", "notifications", "passwords", "calendar", "hi"]
-    assert {x["state"] for x in s["steps"]} == {"todo"} and s["card"] and s["invited_by"]["username"] == "Tristen"
+    assert [x["key"] for x in s["steps"]] == ["app", "notifications", "hi"]
+    assert s["offers"] == {"photos": "waiting", "passwords": "waiting"}
+    assert {x["state"] for x in s["steps"]} == {"todo"} and s["invited_by"]["username"] == "Tristen"
 
     s = (await client.post("/api/join/setup", headers=h, json={"key": "app", "state": "done"})).json()
-    s = (await client.post("/api/join/setup", headers=h, json={"key": "photos", "state": "skipped"})).json()
+    s = (await client.post("/api/join/setup", headers=h, json={"key": "notifications", "state": "skipped"})).json()
     # Done stays done, skipped can still be done.
     s = (await client.post("/api/join/setup", headers=h, json={"key": "app", "state": "skipped"})).json()
     assert {x["key"]: x["state"] for x in s["steps"]}["app"] == "done"
     assert (await client.post("/api/join/setup", headers=h, json={"key": "nope", "state": "done"})).status_code == 404
     assert s["joining"] == "first"
     s = (await client.post("/api/join/setup/finish", headers=h)).json()
-    assert s["finished"] and s["card"] and s["joining"] == "later"
+    assert s["finished"] and s["joining"] is None
+    # Put off once, so it's offered once more.
+    assert s["offers"]["notifications"] == "waiting"
+    assert "joining" not in (await client.get("/api/auth/me", headers=h)).json()["settings"]
 
     # The admin sees the steps, and only those.
     row = (await client.get("/api/admin/invites", headers=_auth(admin))).json()[0]
     assert row["state"] == "joined" and row["user"]["username"] == "Sam" and row["finished"]
-    assert {x["key"]: x["state"] for x in row["steps"]}["photos"] == "skipped"
+    assert {x["key"]: x["state"] for x in row["steps"]} == {"app": "done", "notifications": "skipped", "hi": "todo"}
     assert set(row) == {"id", "name", "kind", "admin", "state", "created_at", "expires_at", "joined_at", "user", "steps", "finished"}
 
-    s = (await client.post("/api/join/setup/dismiss", headers=h)).json()
-    assert s["card"] is False and s["joining"] is None
-    assert "joining" not in (await client.get("/api/auth/me", headers=h)).json()["settings"]
     # Someone whose account was made the old way has none of this.
     kim = await _person(db, "Kim")
     assert (await client.get("/api/join/setup", headers=_auth(kim))).json() is None
-    assert (await client.post("/api/join/setup/dismiss", headers=_auth(kim))).status_code == 404
+    assert (await client.post("/api/join/setup/finish", headers=_auth(kim))).status_code == 404
 
 
 async def test_a_paired_phone_is_noticed(client, db, admin):
@@ -493,14 +494,63 @@ async def test_a_paired_phone_is_noticed(client, db, admin):
     await client.post("/api/devices/pair/claim", json={"code": p["code"], "device_name": "Pixel"})
     s = (await client.get("/api/join/setup", headers=_auth(sam))).json()
     assert {x["key"]: x["state"] for x in s["steps"]} == {
-        "app": "done", "photos": "done", "notifications": "todo", "passwords": "todo", "calendar": "todo", "hi": "todo",
+        "app": "done", "notifications": "todo", "hi": "todo",
     }
+    assert s["offers"] == {"photos": "done", "passwords": "waiting"}
+
+
+async def test_the_app_is_no_loose_end(client, db, admin):
+    """A device that never needed it isn't left with a step to do."""
+    sam = await _sam(client, db, admin)
+    s = (await client.post("/api/join/setup/finish", headers=_auth(sam))).json()
+    assert [x["key"] for x in s["steps"]] == ["notifications", "hi"]
+
+
+async def test_a_page_from_before_the_setup_was_shorter(client, db, admin):
+    """Open while this was put on the server: each of its steps still takes
+    them on to the next, and what they did counts."""
+    sam = await _sam(client, db, admin)
+    h = _auth(sam)
+    for key, state in (("photos", "done"), ("passwords", "skipped"), ("calendar", "done")):
+        r = await client.post("/api/join/setup", headers=h, json={"key": key, "state": state})
+        assert r.status_code == 200, r.text
+    assert r.json()["offers"] == {"photos": "done", "passwords": "waiting"}
+    assert [x["key"] for x in r.json()["steps"]] == ["app", "notifications", "hi"]
+
+
+async def test_what_is_offered_later(client, db, admin):
+    from app.invites import setup
+    from app.invites.core import now
+    from app.invites.models import MemberSetup
+
+    sam = await _sam(client, db, admin)
+    h = _auth(sam)
+    await client.post("/api/join/setup", headers=h, json={"key": "notifications", "state": "done"})
+    await client.post("/api/join/setup/finish", headers=h)
+    row = await db.get(MemberSetup, sam.id, populate_existing=True)
+    assert setup.offers_now(row, now()) == []  # not the first days
+    long_ago = now() - timedelta(days=4)
+    assert setup.offers_now(row, long_ago) == ["photos", "passwords"]
+    # An answer, and it's quiet again for a while; "later" goes to the back.
+    for said, left in (("later", ["passwords", "photos"]), ("no", ["passwords"])):
+        r = await client.post("/api/join/setup/offer", headers=h, json={"key": "photos", "said": said})
+        assert r.status_code == 200
+        row = await db.get(MemberSetup, sam.id, populate_existing=True)
+        assert setup.offers_now(row, long_ago) == []
+        row.offers = {k: {**v, **({"at": long_ago.isoformat()} if v.get("at") else {})} for k, v in row.offers.items()}
+        await db.commit()
+        assert setup.offers_now(row, long_ago) == left
+    assert (await client.post("/api/join/setup/offer", headers=h, json={"key": "app", "said": "no"})).status_code == 404
+    assert (await client.post("/api/join/setup/offer", headers=_auth(admin), json={"key": "photos", "said": "no"})).status_code == 404
 
 
 async def test_children_and_guests_have_fewer_steps(client, db, admin):
-    sam = await _sam(client, db, admin, "guest")
-    s = (await client.get("/api/join/setup", headers=_auth(sam))).json()
-    assert [x["key"] for x in s["steps"]] == ["app", "notifications", "hi"]
+    for kind, offers in (("guest", {}), ("child", {"photos": "waiting"})):
+        _, token = await _invite(client, admin, kind=kind)
+        h = {"Authorization": f"Bearer {(await _join(client, token, kind)).json()['access_token']}"}
+        s = (await client.get("/api/join/setup", headers=h)).json()
+        assert [x["key"] for x in s["steps"]] == ["app", "notifications", "hi"]
+        assert s["offers"] == offers
 
 
 # ------------------------------------------------------------------ on with the phone
@@ -553,12 +603,12 @@ async def test_what_the_assistant_can_say(client, db, admin):
 
     _, secret = await _invite(client, admin, name="Kim", kind="child")
     sam = await _sam(client, db, admin)
-    await client.post("/api/join/setup", headers=_auth(sam), json={"key": "calendar", "state": "done"})
+    await client.post("/api/join/setup", headers=_auth(sam), json={"key": "notifications", "state": "done"})
     await db.refresh(sam)
 
     said = await say(admin)
     assert "Kim (child): hasn't joined yet" in said
-    assert "Sam (adult): joined" in said and "Done: their calendar" in said and "photo backup" in said
+    assert "Sam (adult): joined" in said and "Done: notifications" in said and "saying hi" in said
     assert "/join" not in said and secret not in said
 
     own = await say(sam)
@@ -567,3 +617,90 @@ async def test_what_the_assistant_can_say(client, db, admin):
     other = await _person(db, "Bo")
     assert offered(admin) and offered(sam) and not offered(other)
     assert "Kim" not in await say(other)
+
+
+# ------------------------------------------------------------------ groups in Rooms
+
+
+async def _group(client, who, name="The family", **more):
+    r = await client.post("/api/rooms/spaces", headers=_auth(who), json={"name": name, "again": True, **more})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _say(client, who, group, body):
+    r = await client.post(f"/api/rooms/rooms/{group['room_id']}/messages", headers=_auth(who), json={"body": body})
+    assert r.status_code in (200, 201), r.text
+
+
+async def _read(client, who, group):
+    r = await client.get(f"/api/rooms/rooms/{group['room_id']}/messages", headers=_auth(who))
+    return r.status_code, [m["body"] for m in (r.json().get("messages") or [])] if r.status_code == 200 else []
+
+
+async def test_an_invite_puts_them_in_the_groups_that_were_ticked(client, db, admin):
+    from app.auth.models import User
+
+    open_, shut, left_out = [await _group(client, admin, n) for n in ("The family", "Holidays", "Presents for Sam")]
+    for g in (open_, shut, left_out):
+        await _say(client, admin, g, "From before")
+    start = (await client.get("/api/admin/invites/new", headers=_auth(admin))).json()
+    assert [(g["name"], g["people"], g["suggested"]) for g in start["groups"]] == [
+        ("The family", 1, True), ("Holidays", 1, False), ("Presents for Sam", 1, False),
+    ]
+    _, token = await _invite(client, admin, groups=[{"id": open_["id"], "history": True}, {"id": shut["id"]}])
+    assert (await _join(client, token)).status_code == 201
+    sam = await db.scalar(select(User).where(User.username == "Sam"))
+    code, said = await _read(client, sam, open_)
+    assert code == 200 and "From before" in said
+    code, said = await _read(client, sam, shut)
+    assert code == 200 and "From before" not in said  # only what's said from now on
+    assert (await _read(client, sam, left_out))[0] == 404
+    # Everybody in it can see who added whom, and that they can read back.
+    _, lines = await _read(client, admin, open_)
+    assert any("Tristen added Sam, who can see earlier messages" in x for x in lines)
+    _, lines = await _read(client, admin, shut)
+    assert any(x == "Tristen added Sam" for x in lines)
+
+
+async def test_only_groups_the_inviter_looks_after(client, db, admin):
+    """Somebody else's group, one they're only in, and one they no longer look
+    after when it's used: never, whatever is sent."""
+    from app.auth.models import User
+    from app.invites.models import Invite
+    from app.rooms.models import RoomSpaceMember
+
+    bo = await _person(db, "Bo")
+    secret = await _group(client, bo, "Bo's own")
+    shared = await _group(client, bo, "Both of us", user_ids=[str(admin.id)])
+    mine = await _group(client, admin, "Mine once", user_ids=[str(bo.id)])
+    start = (await client.get("/api/admin/invites/new", headers=_auth(admin))).json()
+    assert [g["name"] for g in start["groups"]] == ["Mine once"]
+    got, token = await _invite(client, admin, groups=[{"id": g["id"], "history": True} for g in (secret, shared, mine)])
+    row = await db.get(Invite, uuid.UUID(got["id"]), populate_existing=True)
+    assert [g["id"] for g in row.groups] == [mine["id"]]
+    await db.execute(
+        update(RoomSpaceMember)
+        .where(RoomSpaceMember.space_id == uuid.UUID(mine["id"]), RoomSpaceMember.user_id == admin.id)
+        .values(role="member")
+    )
+    await db.commit()
+    assert (await _join(client, token)).status_code == 201  # they still get in
+    sam = await db.scalar(select(User).where(User.username == "Sam"))
+    for g in (secret, shared, mine):
+        assert (await _read(client, sam, g))[0] == 404
+
+
+async def test_a_full_or_deleted_group_does_not_stop_anybody(client, db, admin, monkeypatch):
+    from app.auth.models import User
+    from app.rooms import groups
+
+    full, gone, fine = [await _group(client, admin, n) for n in ("Full", "Gone", "Fine")]
+    bo = await _person(db, "Bo")
+    await client.post(f"/api/rooms/spaces/{full['id']}/members", headers=_auth(admin), json={"user_ids": [str(bo.id)]})
+    _, token = await _invite(client, admin, kind="guest", groups=[{"id": g["id"]} for g in (full, gone, fine)])
+    await client.delete(f"/api/rooms/spaces/{gone['id']}", headers=_auth(admin))
+    monkeypatch.setattr(groups, "MAX_PEOPLE", 2)
+    assert (await _join(client, token)).status_code == 201
+    sam = await db.scalar(select(User).where(User.username == "Sam"))
+    assert [(await _read(client, sam, g))[0] for g in (full, gone, fine)] == [404, 404, 200]

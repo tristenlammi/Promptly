@@ -28,6 +28,10 @@ class Invite(UUIDPKMixin, CreatedAtMixin, Base):
     # The inviter's own shared calendars the new person is put on.
     calendar_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
+    # Rooms groups the inviter looks after that the new person joins:
+    # [{"id": …, "history": may they read what was said before}].
+    groups: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     # NULL once the inviter's account is gone; the link stops working then.
     created_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -43,8 +47,9 @@ class Invite(UUIDPKMixin, CreatedAtMixin, Base):
 
 
 class MemberSetup(Base):
-    """Which of the setup steps someone who was invited has done or skipped.
-    Only the steps' names: never what's in them."""
+    """How a new person is getting on: which setup steps they've done or
+    skipped, what may still be offered, and their first days on Today. Only
+    the names of things, never what's in them."""
 
     __tablename__ = "member_setups"
 
@@ -52,12 +57,20 @@ class MemberSetup(Base):
     invited_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    # {"app": "done", "photos": "skipped", …}; a step that isn't here is still to do.
+    # {"app": "done", "notifications": "skipped", …}
     steps: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     # Went through to the end once (skipped steps may be left).
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Put the card on Today away.
+    # (Kept from when there was a card for all that was left.)
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Later, on Today, one at a time: {"photos": {"state": "waiting" | "done" |
+    # "no", "at": when they last answered}, …}
+    offers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Their first days on Today (``today/beginning.py``). NULL: never, which
+    # is everybody who was here before this was. {} or {"closed": …}.
+    first: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # Set the first time they open Today.
+    first_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
-import { Eye, EyeOff, KeyRound, Loader2, Mail, ShieldAlert } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Link2, Loader2, Mail, ShieldAlert } from "lucide-react";
 
+import type { BackInLink } from "@/api/admin";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { cn } from "@/utils/cn";
 import { apiErrorMessage } from "@/utils/apiError";
+
+import { SendLink } from "./SendLink";
 
 interface ResetPasswordModalProps {
   open: boolean;
   username: string;
   /** Resolve to commit, throw to surface an inline error. */
   onConfirm: (password: string) => Promise<void>;
+  /** Make a one-time link the admin hands over (app/back_in). Left out: not offered. */
+  onMakeLink?: () => Promise<BackInLink>;
   /** Email a single-use reset link instead (AP5). Same contract. */
   onSendLink: () => Promise<void>;
   /** Email is set up on the server, so a link can be sent. */
@@ -22,11 +27,14 @@ interface ResetPasswordModalProps {
 }
 
 
+type Mode = "give" | "link" | "password";
+
 /**
- * Lets an admin reset another account's password, two ways:
+ * Lets an admin help somebody who forgot their password, three ways:
  *
- * - **Email a reset link** (the default when email is set up): the person
- *   chooses their own password and the admin never knows a working one.
+ * - **Make a link** (the default): the admin sends it or lets them scan it,
+ *   and they choose their own password. Nothing changes until it's used.
+ * - **Email a reset link**, when email is set up and they have an address.
  * - **Set a temporary password**: the backend marks
  *   ``must_change_password`` and bumps token_version, so every active
  *   session ends and the person picks a new password on next sign-in.
@@ -38,35 +46,39 @@ export function ResetPasswordModal({
   open,
   username,
   onConfirm,
+  onMakeLink,
   onSendLink,
   canEmail,
   note,
   onClose,
 }: ResetPasswordModalProps) {
+  const usual: Mode = onMakeLink ? "give" : canEmail ? "link" : "password";
   const MIN_LENGTH = usePasswordPolicy().min_length;
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"link" | "password">(canEmail ? "link" : "password");
+  const [mode, setMode] = useState<Mode>(usual);
+  const [made, setMade] = useState<BackInLink | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setMode(canEmail ? "link" : "password");
+    setMode(usual);
+    setMade(null);
     setPassword("");
     setConfirm("");
     setShow(false);
     setBusy(false);
     setError(null);
-    if (!canEmail) requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open, canEmail]);
+    if (usual === "password") requestAnimationFrame(() => inputRef.current?.focus());
+  }, [open, usual]);
 
   const tooShort = password.length > 0 && password.length < MIN_LENGTH;
   const mismatched = confirm.length > 0 && confirm !== password;
   const canSubmit =
-    mode === "link"
+    mode !== "password"
       ? !busy
       : password.length >= MIN_LENGTH && confirm === password && !busy;
 
@@ -80,21 +92,56 @@ export function ResetPasswordModal({
     setBusy(true);
     setError(null);
     try {
+      if (mode === "give" && onMakeLink) {
+        setMade(await onMakeLink());
+        setBusy(false);
+        return;
+      }
       if (mode === "link") await onSendLink();
       else await onConfirm(password);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err, "Reset failed"));
+      setError(apiErrorMessage(err, "That didn't work. Try again."));
       setBusy(false);
     }
   };
+
+  if (made) {
+    const until = new Date(made.expires_at).toLocaleString([], { weekday: "long", hour: "2-digit", minute: "2-digit" });
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        dismissible={false}
+        title={`A link for ${username}`}
+        widthClass="max-w-md"
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        }
+      >
+        <SendLink
+          testId="back-in-link"
+          url={made.url}
+          qr={made.qr}
+          name={username}
+          title="Back into Promptly"
+          text={`Hi ${username}! With this link you can choose a new password for Promptly. It works once, until ${until}:`}
+          lead={`Let ${username} scan this with their phone, or send the link.`}
+        >
+          Works once, until {until}. Whoever opens it gets in as {username}, so send it only to them. You won’t see it again. Another one cancels this one.
+        </SendLink>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
       open={open}
       onClose={handleClose}
-      title="Reset password"
-      description={`Reset the password for “${username}”. They'll be told it was you.`}
+      title={onMakeLink ? `Get ${username} back in` : "Reset password"}
+      description={onMakeLink ? "For when they forgot their password. They'll be told it was you." : `Reset the password for “${username}”. They'll be told it was you.`}
       widthClass="max-w-md"
       footer={
         <>
@@ -107,14 +154,18 @@ export function ResetPasswordModal({
             disabled={!canSubmit}
             loading={busy}
             leftIcon={
-              busy ? undefined : mode === "link" ? (
+              busy ? undefined : mode === "give" ? (
+                <Link2 className="h-3.5 w-3.5" />
+              ) : mode === "link" ? (
                 <Mail className="h-3.5 w-3.5" />
               ) : (
                 <KeyRound className="h-3.5 w-3.5" />
               )
             }
           >
-            {mode === "link"
+            {mode === "give"
+              ? "Make the link"
+              : mode === "link"
               ? busy
                 ? "Sending…"
                 : "Send reset link"
@@ -129,6 +180,18 @@ export function ResetPasswordModal({
       {/* With a reason given, only a password set here will do: a link changes nothing by itself. */}
       <fieldset className="mb-4 space-y-2" hidden={!!note}>
         <legend className="sr-only">How to reset it</legend>
+        {onMakeLink && (
+          <ModeOption
+            checked={mode === "give"}
+            disabled={busy}
+            onSelect={() => {
+              setMode("give");
+              setError(null);
+            }}
+            title="Make a link for them"
+            hint="You send it, or they scan it. They choose their own password. Nothing changes until they do."
+          />
+        )}
         <ModeOption
           checked={mode === "link"}
           disabled={!canEmail || busy}
@@ -136,11 +199,11 @@ export function ResetPasswordModal({
             setMode("link");
             setError(null);
           }}
-          title="Email them a reset link"
+          title="Email them a link"
           hint={
             canEmail
-              ? "They choose their own password. You never know it, and nothing changes until they use the link (it lasts 30 minutes)."
-              : "Set up email in App settings to use this."
+              ? "It works for 30 minutes."
+              : "Needs email to be set up here, and an address for them."
           }
         />
         <ModeOption
@@ -152,11 +215,15 @@ export function ResetPasswordModal({
             requestAnimationFrame(() => inputRef.current?.focus());
           }}
           title="Set a temporary password"
-          hint="For when email isn't an option. You pass it on yourself."
+          hint="You pass it on yourself. They're signed out everywhere right away."
         />
       </fieldset>
 
-      {mode === "link" ? (
+      {mode === "give" ? (
+        <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+          Their two-step verification still counts, and their vault has a password of its own that nobody can reset.
+        </p>
+      ) : mode === "link" ? (
         <p className="text-xs text-[var(--text-muted)]">
           We&apos;ll email “{username}” a link to choose a new password. It
           shows in their Recent activity as sent by you.

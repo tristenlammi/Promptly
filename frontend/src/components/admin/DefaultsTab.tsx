@@ -27,7 +27,7 @@ interface Job {
 const ready = (m: AvailableModel) => !m.needs_setup;
 
 const JOBS: Job[] = [
-  { role: "default_chat", title: "Chats", detail: "For who hasn't chosen one under Chats and Ask. Chats that exist keep theirs.", none: "The first of the list", fits: ready },
+  { role: "default_chat", title: "Ask", detail: "For who hasn't chosen one in Settings, Apps, Ask. Chats that exist keep theirs.", none: "The first of the list", fits: ready },
   { role: "voice", title: "Talking", detail: "A quick one. One that thinks first makes people wait.", none: "The chat's own", fits: ready },
   { role: "image_gen", title: "Making pictures", detail: "Who may make them is chosen for each person, under People.", none: "The first that can", fits: (m) => m.supports_image_output === true, missing: "No model here can make pictures. Add one under Connections." },
   { role: "vision_relay", title: "Looking at pictures", detail: "Describes a picture for a chat model that can't see. The picture goes to this model.", none: "Nothing: the picture is left out", fits: (m) => m.supports_vision === true, missing: "No model here can see. Add one under Connections." },

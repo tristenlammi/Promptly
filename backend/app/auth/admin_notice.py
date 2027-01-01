@@ -38,8 +38,11 @@ EMAIL_CHANGED = "email_changed"
 ROLE_CHANGED = "role_changed"
 MFA_RESET = "mfa_reset"
 SSO_LINKED = "sso_linked"
+# The one-time link to choose a new password (app/back_in/links.py).
+BACK_IN_MADE = "back_in_made"
+BACK_IN_USED = "back_in_used"
 
-KINDS = (PASSWORD_RESET, EMAIL_CHANGED, ROLE_CHANGED, MFA_RESET, SSO_LINKED)
+KINDS = (PASSWORD_RESET, EMAIL_CHANGED, ROLE_CHANGED, MFA_RESET, SSO_LINKED, BACK_IN_MADE, BACK_IN_USED)
 
 _SECURITY_URL = "/settings/safe/activity"
 
@@ -87,6 +90,21 @@ def _message(user: User, kind: str, *, at: datetime, old_email: str | None, issu
             f"An administrator of your Promptly server turned off two-step verification "
             f"on your account on {when}, and signed you out everywhere. Sign in and set "
             "it up again under Settings, Passwords and devices."
+        )
+    elif kind == BACK_IN_MADE:
+        title = "Your administrator made you a link to choose a new password"
+        line = "Nothing changes until it's used. If you didn't ask for it, ask them why."
+        para = (
+            f"An administrator of your Promptly server made a one-time link on {when} that lets "
+            "whoever opens it choose a new password for your account. It works once, for a day. "
+            "Your password keeps working until then."
+        )
+    elif kind == BACK_IN_USED:
+        title = "Your password was changed with a link from your administrator"
+        line = "You're signed out everywhere else. Wasn't it you? Tell them now."
+        para = (
+            f"On {when}, a new password was chosen for your account with the one-time link your "
+            "administrator made. Every device you were signed in on was signed out."
         )
     elif kind == SSO_LINKED:
         host = urlparse(issuer or "").hostname or "a single sign-on provider"

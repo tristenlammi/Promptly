@@ -51,7 +51,7 @@ html:has(.ask[data-resizing]) { cursor: col-resize; user-select: none; }
 .ask .promptly-message.flex-row-reverse .promptly-acts { display: none; }
 @media (hover: hover) {
   .ask .promptly-acts > :not(.ask-acts) { opacity: 0; transition: opacity var(--motion-fast); }
-  .ask .promptly-message:hover .promptly-acts > *, .ask .promptly-acts:focus-within > * { opacity: 1; }
+  .ask .promptly-message:hover .promptly-acts > *, .ask .promptly-acts:focus-within > *, .ask .promptly-acts:has([aria-expanded="true"]) > * { opacity: 1; }
 }
 
 .ask-ideas { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 8px; min-height: 0; overflow-y: auto; padding: 8px 14px 12px; }

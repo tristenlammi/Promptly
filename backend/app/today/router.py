@@ -5,6 +5,7 @@
                                and the brief above it all (``day.py``)
     PUT  /api/today/morning    the morning summary push: on/off, time, and how much it says
     PUT  /api/today/brief/settings     the model that words the brief, or none
+    POST /api/today/beginning/close    a new person's first days: put away
     POST /api/today/brief/act|not-now|undo|offer-closed   its one button
     GET  /api/today/search     events, contacts, tasks, mail and notes matching ``q``
 
@@ -68,6 +69,13 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
             out["weather"] = weather.tile(data, datetime.fromisoformat(out["now"])) if data else None
         except Exception:  # noqa: BLE001
             await core.trouble(db, user, out, "weather")
+    out["beginning"], out["offers"] = None, []
+    try:
+        from . import beginning
+
+        out["beginning"], out["offers"] = await beginning.for_today(db, user)
+    except Exception:  # noqa: BLE001
+        await core.trouble(db, user, out, "beginning")
     out["brief_settings"] = day.settings_of(user)
     out["morning"] = await push.prefs(db, user)
     return out
@@ -160,6 +168,14 @@ async def reply_after_all(body: ReplyAfterAllIn, db: AsyncSession = Depends(get_
     from . import day
 
     await day.reply_after_all(db, user, body.key, [w.model_dump() for w in body.was])
+
+
+@router.post("/beginning/close", status_code=204)
+async def close_beginning(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
+    """Somebody new has seen enough of it."""
+    from . import beginning
+
+    await beginning.close(db, user)
 
 
 # --------------------------------------------------------------- the brief

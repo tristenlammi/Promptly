@@ -23,7 +23,7 @@ export function ChatsPage() {
   useOwnBar(phone && open);
   return (
     <ListDetail
-      label="Chats"
+      label="Your chats"
       detailLabel={id ? "Chat" : "New chat"}
       open={open}
       onBack={() => navigate("/chat")}

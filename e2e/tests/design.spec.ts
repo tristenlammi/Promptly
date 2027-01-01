@@ -61,7 +61,7 @@ test.describe("design system", () => {
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
     await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("region", { name: "Today" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
+    await page.getByRole("navigation", { name: "Your chats" }).getByRole("region", { name: "Today" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
     await page.getByRole("menuitem", { name: "Archive" }).click();
 
     await page.goto("/archive");

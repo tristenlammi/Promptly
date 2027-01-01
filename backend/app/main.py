@@ -699,6 +699,12 @@ app.include_router(media_serve_router, prefix="/api/m", tags=["files"])
 from app.auth.app_passwords_router import router as app_passwords_router  # noqa: E402
 
 app.include_router(app_passwords_router, prefix="/api/auth", tags=["auth"])
+# Your own email address, and getting back in without your password.
+from app.auth.own_email import router as own_email_router  # noqa: E402
+from app.back_in.router import router as back_in_router  # noqa: E402
+
+app.include_router(own_email_router, prefix="/api/auth", tags=["auth"])
+app.include_router(back_in_router, prefix="/api/auth/back-in", tags=["auth"])
 from app.auth.pairing_router import router as pairing_router  # noqa: E402
 
 # PromptlySync: pairing a phone by QR, and its "already have these?" check.
