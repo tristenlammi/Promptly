@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.81.0] - 2027-01-02
+
 ### Added
 
 - Forgot your password? A phone or computer where you're still signed in can let you back in: it asks if it's you, and you type the number that's on the other screen.
