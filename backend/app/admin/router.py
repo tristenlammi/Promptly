@@ -147,6 +147,13 @@ async def list_users(
     return await _user_responses(db, list(result.scalars().all()))
 
 
+async def _begin(db: AsyncSession, user: User, by: uuid.UUID) -> None:
+    """Somebody new: their first days on Today (``today/beginning.py``)."""
+    from app.invites import setup
+
+    await setup.begin_quietly(db, user, "child" if user.study_level_lock == "child" else "adult", by)
+
+
 @router.post(
     "/users",
     response_model=AdminUserResponse,
@@ -198,6 +205,7 @@ async def create_user(
     # never blocks the user being created.
     await seed_system_folders(db, user)
     await install_default_apps(db, user)
+    await _begin(db, user, actor.id)
     await db.commit()
     if payload.group_ids:
         await _sync_user_groups(db, user.id, payload.group_ids)
@@ -469,6 +477,7 @@ async def _run_import(job_id: str, rows: list[dict], admin_id: uuid.UUID) -> Non
                 try:
                     await seed_system_folders(db, user)
                     await install_default_apps(db, user)
+                    await _begin(db, user, admin_id)
                     await db.commit()
                 except Exception:  # noqa: BLE001 — folder glitch must not fail the import
                     await db.rollback()
@@ -1116,6 +1125,53 @@ async def send_reset_link(
     await db.commit()
     await db.refresh(target)
     return AdminUserResponse.model_validate(target)
+
+
+class BackInLinkIn(BaseModel):
+    # Where the page is open: what the link starts with.
+    origin: str = Field(min_length=8, max_length=300)
+
+
+@router.post("/users/{user_id}/back-in-link", status_code=status.HTTP_201_CREATED)
+async def make_back_in_link(
+    user_id: uuid.UUID,
+    payload: BackInLinkIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(require_admin),
+) -> dict:
+    """A link to give somebody who can't get in: it lets whoever opens it
+    choose a new password, once, within a day. Shown this one time.
+
+    It allows what a temporary password allows and no more, and nothing
+    changes until it's used. Making another stops this one. The person hears
+    about it now and again when it's used (``back_in/links.py``)."""
+    from app.auth import admin_notice
+    from app.auth.events import EVENT_BACK_IN_LINK_MADE
+    from app.back_in import links
+    from app.invites.admin_router import _address
+    from app.mfa.totp import qr_data_uri
+
+    target = await _load_target(user_id, db)
+    if target.id == actor.id:
+        raise HTTPException(status_code=409, detail="Change your own password in Settings, Passwords and devices.")
+    if target.disabled:
+        raise HTTPException(status_code=409, detail="This account is turned off. Turn it back on first.")
+    origin = await _address(db, payload.origin, request)
+    token, expires_at = await links.make(db, target, actor)
+    await record_event(
+        db,
+        request=request,
+        event_type=EVENT_BACK_IN_LINK_MADE,
+        user_id=target.id,
+        identifier=target.username,
+        detail=safe_dict({"by_admin": str(actor.id)}),
+    )
+    await db.commit()
+    await db.refresh(target)
+    await admin_notice.tell(db, target, admin_notice.BACK_IN_MADE, banner=False)
+    url = f"{origin}/join#back.{token}"
+    return {"url": url, "qr": qr_data_uri(url), "expires_at": expires_at, "hours": links.HOURS}
 
 
 @router.post("/users/{user_id}/reset-mfa", response_model=AdminUserResponse)

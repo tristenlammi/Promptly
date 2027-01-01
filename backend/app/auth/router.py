@@ -1273,15 +1273,9 @@ async def reset_password_with_token(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     await redis.delete(key)
-    user.password_hash = await ahash_password(payload.new_password)
-    user.must_change_password = False
-    user.token_version = (user.token_version or 0) + 1
-    user.failed_login_attempts = 0
-    user.locked_at = None
-    await record_event(
-        db, request=request, event_type=EVENT_PASSWORD_CHANGE,
-        user_id=user.id, identifier=user.username, detail="reset_link",
-    )
+    from app.back_in.core import choose_password
+
+    await choose_password(db, request, user, await ahash_password(payload.new_password), how="reset_link")
     await db.commit()
     _clear_refresh_cookie(response)
     response.status_code = status.HTTP_204_NO_CONTENT
@@ -1326,6 +1320,9 @@ SECURITY_EVENT_TYPES: tuple[str, ...] = (
     "password_change",
     "password_reset_by_admin",
     "password_reset_requested",
+    "back_in_link_made",
+    "back_in_link_used",
+    "back_in_answered",
     "mfa_enrolled",
     "mfa_fail",
     "mfa_reset",
@@ -1355,7 +1352,8 @@ class SecurityEventOut(BaseModel):
     by_admin: bool = False
     admin_name: str | None = None
     #: How a sign-in or password change happened: ``sso``, ``reset_link``,
-    #: ``awaiting_mfa``. Never the raw detail.
+    #: ``back_in_link``, ``other_device``, ``awaiting_mfa``; what was answered
+    #: (``yes`` / ``no``). Never the raw detail.
     via: str | None = None
 
 
@@ -1363,8 +1361,12 @@ def _via(kind: str, detail: str | None) -> str | None:
     d = detail or ""
     if d.startswith("sso"):
         return "awaiting_mfa" if "awaiting_mfa" in d else "sso"
-    if d == "reset_link":
-        return "reset_link"
+    if d in ("reset_link", "back_in_link", "other_device"):
+        return d
+    if kind == "back_in_answered" and d in ("yes", "no"):
+        return d
+    if kind == "email_changed" and d == "own":
+        return "own"
     if kind == "password_reset_by_admin" and "via='edit'" in d:
         return "edit"
     return None

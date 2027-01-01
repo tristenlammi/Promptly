@@ -209,6 +209,8 @@ from app.study.models import (  # noqa: F401
 )
 # Invites, and how far the people who used one are with their phone (0521).
 from app.invites.models import Invite, MemberSetup  # noqa: F401
+# An admin's one-time link for somebody who forgot their password (0665).
+from app.back_in.models import BackInLink  # noqa: F401
 
 # Together: what someone said doesn't belong on a page (0515).
 from app.together.models import TogetherNo  # noqa: F401

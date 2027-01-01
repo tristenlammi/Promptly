@@ -13,7 +13,7 @@ Signed in:
     GET  /api/join/setup           the steps, and which are done
     POST /api/join/setup           a step done or skipped
     POST /api/join/setup/finish    they've been through it
-    POST /api/join/setup/dismiss   put the card on Today away
+    POST /api/join/setup/offer     what's offered later on Today: done, no or later
     POST /api/join/phone/start     that code (five minutes, once)
     POST /api/join/phone/status    has the phone used it yet?
 
@@ -177,6 +177,13 @@ async def join(
             await core.put_on_calendars(db, row, user)
 
     await _extra(db, user, "calendars", calendars)
+
+    async def groups() -> None:
+        row = await db.get(Invite, invite_id)
+        if row is not None:
+            await core.put_in_groups(db, row, user)
+
+    await _extra(db, user, "groups", groups)
     await _tell_inviter(db, user)
     return await _sign_in(db, user, request, response, detail="invite")
 
@@ -273,6 +280,13 @@ async def set_step(
     row = await _mine(db, user)
     # Two devices at once: neither may write over the other's step.
     await db.refresh(row, with_for_update=True)
+    if body.key in core.OFFER_ORDER and body.key not in row.steps or body.key == "calendar":
+        # A page from before the setup was shorter: it's an offer now, or
+        # nothing at all. They go on to the next either way.
+        setup.answer(row, body.key, "done" if body.state == "done" else "later")
+        await db.commit()
+        await db.refresh(row)
+        return await setup.out(db, user, row)
     if body.key not in row.steps:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That isn't one of the steps.")
     if row.steps[body.key] != "done":
@@ -287,19 +301,26 @@ async def set_step(
 @router.post("/setup/finish")
 async def finish(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     row = await _mine(db, user)
-    row.finished_at = row.finished_at or core.now()
-    setup.settle(user, row)
+    setup.finish(user, row)
     await db.commit()
     await db.refresh(row)
     await db.refresh(user)
     return await setup.out(db, user, row)
 
 
-@router.post("/setup/dismiss")
-async def dismiss(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+class OfferIn(BaseModel):
+    key: str = Field(max_length=16)
+    said: Literal["done", "no", "later"]
+
+
+@router.post("/setup/offer")
+async def answer_offer(
+    body: OfferIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict[str, Any]:
     row = await _mine(db, user)
-    row.dismissed_at = row.dismissed_at or core.now()
-    setup.settle(user, row)
+    await db.refresh(row, with_for_update=True)
+    if not setup.answer(row, body.key, body.said):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That isn't one of them.")
     await db.commit()
     await db.refresh(row)
     await db.refresh(user)
@@ -329,14 +350,14 @@ async def phone_start(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """A code for the phone's camera, while they're still getting set up."""
+    """A code for the phone's camera, while they're still new."""
     from app.auth.pairing_router import _clean_origin
     from app.mfa.totp import qr_data_uri
     from app.redis_client import redis
 
     _no_store(response)
     row = await _mine(db, user)
-    if row.created_at < core.now() - timedelta(days=PHONE_DAYS) or all(v == "done" for v in row.steps.values()):
+    if not row.steps or row.created_at < core.now() - timedelta(days=PHONE_DAYS):
         raise HTTPException(status.HTTP_409_CONFLICT, "Sign in on your phone with your name and password.")
     origin = _clean_origin(body.origin, request)
     code = secrets.token_hex(16)
