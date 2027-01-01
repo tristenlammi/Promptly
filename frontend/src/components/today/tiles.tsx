@@ -332,6 +332,8 @@ function MedsTile({ health, room }: { health: Has<"health">; room: Room }) {
   );
 }
 
+// The phases of a night, in Health's own colours (page.css).
+const NIGHT = [["deep", "#6A58D6"], ["rem", "#9A8CF2"], ["light", "#C4BBFA"], ["awake", "#A79E93"]] as const;
 const MOODS = ["Very low", "Low", "Okay", "Good", "Great"];
 
 function HealthTile({ health, today, hideWater, room }: { health: Has<"health">; today: string; hideWater: boolean; room: Room }) {
@@ -343,12 +345,13 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
   const goals = health.goals.filter((g) => !(hideWater && g.metric === "water"));
   // A number with a daily goal shows how far along it is instead.
   const withGoal = new Set(health.goals.map((g) => g.metric));
-  const numbers = health.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric) && !withGoal.has(n.metric) && !(hideWater && n.metric === "water"));
+  const numbers = health.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric) && !(n.metric === "sleep" && health.night) && !withGoal.has(n.metric) && !(hideWater && n.metric === "water"));
   const next = health.appointments[0];
   const more = room.w > 1;
   // A tile that was made small keeps the weight, then how you feel, then the rest.
   let free = room.set ? inside(room, 48) : Infinity;
   const takes = (px: number) => free >= px && ((free -= px), true);
+  const night = health.night && takes(health.night.phases ? 78 : 56) ? health.night : null;
   const showMood = !!mood && takes(66);
   const showNext = !!next && takes(52);
   const showLine = takes(44);
@@ -357,7 +360,21 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
     <Tile mark={<AppMark app="health" />} title="Health" to={health.url}>
       <div className={more ? "grid grid-cols-2 gap-x-7" : "flex min-h-0 flex-1 flex-col"}>
         <div className={more ? undefined : "flex min-h-0 flex-1 flex-col"}>
-          <form
+          {night && (
+            <Link to={night.url} className="-mx-2 -mt-1 mb-2 block rounded-[12px] px-2 py-1 transition hover:bg-[var(--hover)]">
+              <span className="tl-num block truncate">{night.h}</span>
+              <span className="tl-second block truncate" title={night.say}>
+                Last night. {night.say.split(". ")[0].replace(/\.$/, "")}.
+              </span>
+              {night.phases && (
+                <span className="mt-2 flex h-2.5 gap-0.5 overflow-hidden rounded-[5px]" aria-hidden>
+                  {NIGHT.map(([k, c]) => (night.phases?.[k] ? <i key={k} style={{ flexGrow: night.phases[k], background: c }} /> : null))}
+                </span>
+              )}
+            </Link>
+          )}
+          {/* Somebody with a watch who never wrote a weight down has enough to see without an empty one. */}
+          {(health.weight || !night) && <form
             className="flex items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
@@ -373,8 +390,8 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
             <Button size="sm" type="submit" disabled={!!busy || !weight} className="mb-px">
               Log
             </Button>
-          </form>
-          {showLine && <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-28 flex-1"} />}
+          </form>}
+          {(health.weight || !night) && showLine && <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-28 flex-1"} />}
           {showMood && mood && (
             <div className="mt-3">
               <p className="tl-second">{MOODS[feel - 1] ? `Mood today: ${MOODS[feel - 1].toLowerCase()}` : "How are you feeling?"}</p>

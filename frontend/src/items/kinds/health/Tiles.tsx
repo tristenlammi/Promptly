@@ -7,16 +7,18 @@ import { Segmented } from "@/components/shared/Segmented";
 import { addDays, parseDay } from "@/items/ui/format";
 
 import { NO_QUESTION, questionOf } from "./acts";
+import type { DayDetail, NightDetail } from "./api";
 import { Chart } from "./Chart";
 import type { Item } from "./edit";
-import { dayValue, hueOf, lastNight, lineOf, phasesOf, sleepWords, spansOf, tileOf, week, type Night, type Tile } from "./glance";
+import { Beats, Hours, Hypnogram } from "./Drawn";
+import { dayValue, hueOf, lineOf, phasesOf, spansOf, tileOf, week, type Night, type Tile } from "./glance";
 import { countryFor, lineFor } from "./lines";
-import { fmtHours, metricDef } from "./metrics";
+import { fmtHours, metricDef, typeable } from "./metrics";
 import type { Tools } from "./Now";
 import { chartOf, explain, rowWords, whereFrom } from "./say";
 import { Bars7, Faces7, Line, Nights, Phases, Ranges7, wall } from "./small";
+import { clock, DAY, minuteOf, stretches } from "./through";
 import type { HealthData } from "./types";
-import { fromWhere } from "./watch";
 
 export const useLine = (data: HealthData, today: string) => useMemo(() => lineFor(data, countryFor(data), today), [data, today]);
 
@@ -32,15 +34,15 @@ function Label({ data, mid, children }: { data: HealthData; mid: string; childre
 }
 
 /** "6h 12m" with its letters small. */
-function Big({ value }: { value: string }) {
+export function Big({ value }: { value: string }) {
   if (!/\d/.test(value)) return <>{value}</>;
-  return <>{value.split(/(\d[\d.,/]*)/).map((p, i) => (i % 2 ? p : p.trim() ? <small key={i}>{p}</small> : p))}</>;
+  return <>{value.split(/([+−]?\d[\d.,/]*)/).map((p, i) => (i % 2 ? p : p.trim() ? <small key={i}>{p}</small> : p))}</>;
 }
 
 // ------------------------------------------------------------- the last night
 
-/** The last night, large: how long, from when to when, and what it was made of. */
-export function LastNight({ data, night, today }: { data: HealthData; night: Night & { name: string }; today: string }) {
+/** The last night, large: how long, from when to when, and how it went. */
+export function LastNight({ data, night, today, detail }: { data: HealthData; night: Night & { name: string }; today: string; detail?: NightDetail | null }) {
   const parts = phasesOf(night.main);
   const days = useMemo(() => week(data, "sleep", today), [data, today]);
   return (
@@ -51,7 +53,7 @@ export function LastNight({ data, night, today }: { data: HealthData; night: Nig
             {night.name}
           </Label>
           <b className="he-huge">
-            <Big value={fmtHours(night.h)} />
+            <Big value={fmtHours(detail?.h ?? night.h)} />
           </b>
         </span>
         {night.main.bed && (
@@ -61,7 +63,8 @@ export function LastNight({ data, night, today }: { data: HealthData; night: Nig
           </span>
         )}
       </div>
-      <div className="mt-3">{parts.length ? <Phases parts={parts} /> : <Bars7 days={days} letters />}</div>
+      <div className="mt-4">{detail?.through && detail.start ? <Hypnogram through={detail.through} start={minuteOf(detail.start)} lane={21} /> : parts.length ? <Phases parts={parts} /> : <Bars7 days={days} letters />}</div>
+      {detail?.say && <p className="he-words !mt-4">{detail.say}</p>}
     </div>
   );
 }
@@ -70,23 +73,29 @@ export function LastNight({ data, night, today }: { data: HealthData; night: Nig
 
 const WIDE = new Set(["steps", "mood", "energy", "exercise", "water"]);
 
-function Picture({ data, mid, today, wide }: { data: HealthData; mid: string; today: string; wide: boolean }) {
+function Picture({ data, mid, today, wide, detail }: { data: HealthData; mid: string; today: string; wide: boolean; detail?: DayDetail }) {
   const def = metricDef(data, mid);
   const days = useMemo(() => week(data, mid, today), [data, mid, today]);
   const points = useMemo(() => lineOf(data, mid, today), [data, mid, today]);
+  const bands = useMemo(() => (mid === "heart" ? stretches(data, today).filter((b) => b.hue === "sleep") : []), [data, mid, today]);
   const some = days.some((d) => d.v !== null);
+  // How today went, where a watch says so.
+  if (mid === "heart" && detail?.heart) return <Beats values={detail.heart} of={DAY} h={74} bands={bands} dot={detail.heart_day?.last?.at} />;
+  if (mid === "steps" && detail?.steps) return <Hours values={detail.steps} h={56} />;
   if (def?.kind === "scale") return some ? <Faces7 days={days} size={wide ? 26 : 18} /> : null;
   if (mid === "steps" || def?.agg === "sum") return some ? <Bars7 days={days} h={wide ? 56 : 36} letters={wide} /> : null;
   if (mid === "bp" || days.some((d) => d.lo !== undefined)) return some ? <Ranges7 days={days} h={44} dot={mid !== "bp"} /> : null;
   return points.length ? <Line points={points} /> : null;
 }
 
-function OneTile({ data, mid, t, today, wide, on, onOpen }: { data: HealthData; mid: string; t: Tile; today: string; wide: boolean; on: boolean; onOpen: () => void }) {
+const SHORT: Record<string, string> = { resting_hr: "Resting heart", hrv: "Variability", breathing: "Breathing", skin: "Skin" };
+
+function OneTile({ data, mid, t, today, wide, on, detail, onOpen }: { data: HealthData; mid: string; t: Tile; today: string; wide: boolean; on: boolean; detail?: DayDetail; onOpen: () => void }) {
   return (
     <button type="button" className="he-tile" data-hue={hueOf(mid)} data-wide={wide || undefined} data-on={on || undefined} aria-pressed={on || undefined} onClick={onOpen}>
       <span className="he-tile-top">
         <Label data={data} mid={mid}>
-          {mid === "resting_hr" && !wide ? "Resting heart" : undefined}
+          {wide ? undefined : SHORT[mid]}
         </Label>
         {wide && <span className="he-second">{t.second}</span>}
       </span>
@@ -94,7 +103,7 @@ function OneTile({ data, mid, t, today, wide, on, onOpen }: { data: HealthData; 
         <Big value={t.value} />
       </b>
       <span className="he-pic">
-        <Picture data={data} mid={mid} today={today} wide={wide} />
+        <Picture data={data} mid={mid} today={today} wide={wide} detail={detail} />
       </span>
       {!wide && <span className="he-second">{t.second}</span>}
     </button>
@@ -102,21 +111,23 @@ function OneTile({ data, mid, t, today, wide, on, onOpen }: { data: HealthData; 
 }
 
 /** What they keep an eye on: a tile for each that has something, and a way to begin with the rest. */
-export function Tiles({ item, mids, more, today, open, onOpen, tools }: { item: Item; mids: string[]; more: string[]; today: string; open: string | null; onOpen: (m: string) => void; tools: Tools }) {
+export function Tiles({ item, mids, more, today, open, detail, onOpen, tools }: { item: Item; mids: string[]; more: string[]; today: string; open: string | null; detail?: DayDetail; onOpen: (m: string) => void; tools: Tools }) {
   const { data } = item;
   const line = useLine(data, today);
   const [all, setAll] = useState(false);
   const { tiles, empty, rest } = useMemo(() => {
-    const make = (list: string[]) => list.map((m) => [m, tileOf(data, m, today, line)] as const);
+    const last = detail?.heart_day?.last;
+    const now = (m: string, t: Tile | null) => (m === "heart" && t && last ? { ...t, value: `${last.v} bpm`, second: `At ${clock(last.at)}` } : t);
+    const make = (list: string[]) => list.map((m) => [m, now(m, tileOf(data, m, today, line))] as const);
     const main = make(mids);
     return { tiles: main.filter((x): x is [string, Tile] => !!x[1]), empty: main.filter((x) => !x[1]).map(([m]) => m), rest: make(more).filter((x): x is [string, Tile] => !!x[1]) };
-  }, [data, mids, more, today, line]);
+  }, [data, mids, more, today, line, detail]);
   const shown = all || (open !== null && rest.some(([m]) => m === open)) ? [...tiles, ...rest] : tiles;
   // A narrow one that would stand alone takes the whole width.
   const wides = new Set<string>();
   let left: string | null = null;
   for (const [m] of shown) {
-    if (WIDE.has(m)) wides.add(m);
+    if (WIDE.has(m) || (m === "heart" && detail?.heart)) wides.add(m);
     else left = left ? null : m;
   }
   if (left) wides.add(left);
@@ -125,7 +136,7 @@ export function Tiles({ item, mids, more, today, open, onOpen, tools }: { item: 
       {shown.length > 0 && (
         <div className="he-tiles">
           {shown.map(([m, t]) => (
-            <OneTile key={m} data={data} mid={m} t={t} today={today} wide={wides.has(m)} on={open === m} onOpen={() => onOpen(m)} />
+            <OneTile key={m} data={data} mid={m} t={t} today={today} wide={wides.has(m)} on={open === m} detail={detail} onOpen={() => onOpen(m)} />
           ))}
         </div>
       )}
@@ -154,62 +165,56 @@ export function Tiles({ item, mids, more, today, open, onOpen, tools }: { item: 
 
 // ------------------------------------------------------------- one, opened
 
-const RANGES = [
+export const RANGES = [
   { value: "7", label: "Week" },
   { value: "30", label: "Month" },
   { value: "90", label: "3 months" },
   { value: "365", label: "Year" },
 ];
 
-/** One of them with its history: over the page on a phone, beside the tiles on a computer. */
-export function Opened({ item, mid, today, wide, macros, doctor, tools }: { item: Item; mid: string; today: string; wide: boolean; macros: boolean; doctor: string; tools: Tools }) {
+/** One of them (Sleep.tsx and HeartRate.tsx have pages of their own) with its history: over the page on a phone, beside the tiles on a computer. */
+export function Opened({ item, mid, today, wide, macros, doctor, detail, tools }: { item: Item; mid: string; today: string; wide: boolean; macros: boolean; doctor: string; detail?: DayDetail; tools: Tools }) {
   const { data } = item;
   const line = useLine(data, today);
   const [range, setRange] = useState("30");
   const days = Number(range);
   const w = useMemo(() => rowWords(data, mid, today, line), [data, mid, today, line]);
   const t = useMemo(() => tileOf(data, mid, today, line), [data, mid, today, line]);
-  const night = useMemo(() => (mid === "sleep" ? lastNight(data, today) : null), [data, mid, today]);
-  const spans = useMemo(() => (mid === "sleep" && days <= 90 ? spansOf(data, days, today) : null), [data, mid, days, today]);
-  const dayList = useMemo(() => Array.from({ length: days }, (_, i) => addDays(today, i - days + 1)), [days, today]);
-  const chart = useMemo(() => (spans ? null : chartOf(data, mid, days, today, line)), [data, mid, days, today, line, spans]);
+  const chart = useMemo(() => chartOf(data, mid, days, today, line), [data, mid, days, today, line]);
   if (!w) return null;
   const has = !!t;
-  const typed = !["exercise", "heart"].includes(mid) && !(mid === "water" && macros);
-  const words = [mid === "sleep" ? sleepWords(data, today) : "", explain(data, mid, today, line)].filter(Boolean).join(" ") || (has ? "" : "Write the first one down, and it starts here.");
-  const where = !has ? "" : night ? fromWhere(data, night.main) : whereFrom(data, mid);
+  const typed = typeable(mid) && !(mid === "water" && macros);
+  const words = explain(data, mid, today, line) || (has ? "" : "Write the first one down, and it starts here.");
+  const where = has ? whereFrom(data, mid) : "";
   return (
     <section className="he-opened" data-hue={hueOf(mid)} aria-label={w.name}>
-      {night ? (
-        <LastNight data={data} night={night} today={today} />
-      ) : (
-        has && (
-          <div className="flex items-end justify-between gap-3">
-            <span className="min-w-0">
-              <Label data={data} mid={mid} />
-              <b className="he-huge">
-                <Big value={t.value} />
-              </b>
-            </span>
-            <span className="he-when">{t.second}</span>
-          </div>
-        )
+      {has && (
+        <div className="flex items-end justify-between gap-3">
+          <span className="min-w-0">
+            <Label data={data} mid={mid} />
+            <b className="he-huge">
+              <Big value={t.value} />
+            </b>
+          </span>
+          <span className="he-when">{t.second}</span>
+        </div>
+      )}
+      {mid === "steps" && detail?.steps && (
+        <div className="mt-5">
+          <Hours values={detail.steps} h={wide ? 110 : 96} pick />
+        </div>
       )}
       {words && <p className="he-words">{words}</p>}
       {has && (
         <>
           <Segmented label="How far back" value={range} onChange={setRange} options={RANGES} className="mb-5 mt-5 w-full" />
-          {spans ? (
-            <Nights key={range} spans={spans.spans} top={spans.top} bottom={spans.bottom} days={dayList} h={wide ? 230 : 220} says={(d) => dayValue(data, "sleep", d)} />
-          ) : (
-            chart && <Chart data={chart} height={wide ? 240 : 210} label={`${w.name}, the last ${days} days`} />
-          )}
+          {chart && <Chart data={chart} height={wide ? 240 : 210} label={`${w.name}, the last ${days} days`} />}
           {where && <p className="he-from mt-2">{where.replace(/\.?$/, ".")}</p>}
         </>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
-        {item.canEdit && typed && <Button onClick={() => tools.log(mid)}>{mid === "sleep" ? "Add a night" : "Log"}</Button>}
-        {has && <Button onClick={() => tools.entries(mid)}>{mid === "sleep" ? "All nights" : "All entries"}</Button>}
+        {item.canEdit && typed && <Button onClick={() => tools.log(mid)}>Log</Button>}
+        {has && <Button onClick={() => tools.entries(mid)}>All entries</Button>}
         {has && item.canEdit && !NO_QUESTION.has(mid) && <Button onClick={() => tools.question(questionOf(mid, w))}>{doctor ? `Question for ${doctor}` : "Question for a doctor"}</Button>}
         {has && <Button onClick={() => tools.ask(`What changed with my ${w.name.toLowerCase()} lately?`)}>What changed?</Button>}
       </div>

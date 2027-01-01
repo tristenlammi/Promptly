@@ -246,6 +246,9 @@ class ItemSpec:
     # files' data. The framework writes ``archived`` to a new file next to
     # this one and keeps ``kept``. Offered when the file passes 75% full.
     archive: Callable[[dict, ItemContext, str], tuple[dict, dict]] | None = None
+    # ``after_archive(db, file, archive, before_day)``: what is kept beside the
+    # file about the days that moved goes along.
+    after_archive: Callable[[AsyncSession, uuid.UUID, uuid.UUID, str], Awaitable[None]] | None = None
     # After a version is restored (Undo / version history): reset server-only
     # state that tracked the replaced data (a bank sync cursor).
     after_restore: Callable[[AsyncSession, uuid.UUID], Awaitable[None]] | None = None

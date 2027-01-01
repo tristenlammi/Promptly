@@ -141,6 +141,10 @@ export interface WatchDay {
   resting_hr?: DayTotal;
   heart?: DayTotal;
   spo2?: DayTotal;
+  /** Measured while asleep, under the day they woke up on. */
+  hrv?: DayTotal;
+  breathing?: DayTotal;
+  skin?: DayTotal;
   sleep?: SleepSpan[];
   moves?: Move[];
 }

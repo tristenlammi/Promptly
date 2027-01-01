@@ -3,7 +3,10 @@ package org.promptly.sync.watch
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -14,6 +17,7 @@ import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
+import androidx.health.connect.client.units.TemperatureDelta
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -148,13 +152,13 @@ class EngineTest {
     }
 
     @Test
-    fun no_single_beat_leaves_the_phone() {
-        hc.put(HeartRateRecord(at(ago(0), 8), SYDNEY, at(ago(0), 8, 30), SYDNEY, listOf(61L, 97L, 143L).mapIndexed { i, b -> HeartRateRecord.Sample(at(ago(0), 8, i), b) }, meta("h", now)), RestingHeartRateRecord(at(ago(0), 7), SYDNEY, 57, meta("r", now)))
+    fun beats_leave_the_phone_as_averages() {
+        hc.put(HeartRateRecord(at(ago(0), 8), SYDNEY, at(ago(0), 8, 30), SYDNEY, listOf(61L, 97L, 143L).mapIndexed { i, b -> HeartRateRecord.Sample(at(ago(0), 8).plusSeconds(i * 10L), b) }, meta("h", now)), RestingHeartRateRecord(at(ago(0), 7), SYDNEY, 57, meta("r", now)))
         run()
         val (heart, rest) = sent.single().list("days").sortedBy { it.getString("metric") }
         assertEquals("""[100,61,143]""", JSONArray(listOf("value", "low", "high").map { heart.getInt(it) }).toString())
         assertEquals(57, rest.getInt("value"))
-        assertFalse(sent.single().toString().contains("97"))
+        assertEquals("[100]", JSONArray(sent.single().list("details").single().getJSONArray("values").let { v -> (0 until v.length()).map(v::getInt).filter { it > 0 } }).toString())
     }
 
     @Test
@@ -316,6 +320,51 @@ class EngineTest {
      * (backend/tests/test_health_phone.py): neither side can change alone. To make it anew after
      * a change here: delete the file and run this.
      */
+    private fun beats(n: Long, id: String, vararg at: Pair<Int, Long>, h: Int = 8) = HeartRateRecord(at(ago(n), h), SYDNEY, at(ago(n), h, 59), SYDNEY, at.map { (m, b) -> HeartRateRecord.Sample(at(ago(n), h, m), b) }, meta(id, at(ago(n), h, 59)))
+
+    @Test
+    fun how_the_day_went_goes_with_its_number_and_only_then() {
+        hc.put(beats(0, "h0", 0 to 61, 5 to 90), steps(0, 800, "p0"), steps(0, 300, "p1", h = 7), beats(40, "h40", 0 to 60))
+        run(history = true)
+        val d = sent.flatMap { if (it.has("details")) it.list("details") else emptyList() }
+        assertEquals("only the last month as it went", setOf("heart" to today.toString(), "steps" to today.toString()), d.map { it.getString("metric") to it.getString("day") }.toSet())
+        val heart = d.first { it.getString("metric") == "heart" }.getJSONArray("values")
+        assertEquals(listOf(8 * 60 + 6, 61, 0, 90), listOf(heart.length(), heart.getInt(480), heart.getInt(481), heart.getInt(485)))
+        assertEquals("[0,0,0,0,0,0,0,300,800]", d.first { it.getString("metric") == "steps" }.getJSONArray("values").toString())
+        val was = sent.size
+        run()
+        assertEquals("nothing new, nothing sent", was, sent.size)
+        hc.put(beats(0, "h1", 30 to 75))
+        run()
+        assertEquals(listOf("heart"), sent.last().list("details").map { it.getString("metric") })
+    }
+
+    @Test
+    fun the_details_come_after_the_numbers_they_belong_to() {
+        val by = From("w", "watch")
+        val days = (0 until 60L).map { DayRow(ago(it % 30), if (it < 30) "heart" else "steps", 60.0, from = by, changed = now) }
+        val details = (0 until 60L).map { DetailRow(ago(it % 30), if (it < 30) "heart" else "steps", listOf(1), by) }
+        val parts = Engine.parts(days, emptyList(), emptyList(), details)
+        assertEquals(listOf(60 to 40, 0 to 20), parts.map { it.days.size to it.details.size })
+        val (a, b) = parts[0].halves()
+        assertEquals("the numbers first here too", listOf(50 to 0, 10 to 40), listOf(a, b).map { it.days.size to it.details.size })
+        assertFalse(a.json().has("details"))
+    }
+
+    @Test
+    fun tonight_belongs_to_tomorrow_and_goes_then() {
+        fun hrv(d: Long, h: Int, id: String, ms: Double = 48.0) = HeartRateVariabilityRmssdRecord(at(ago(d), h), SYDNEY, ms, meta(id, at(ago(d), h)))
+        now = at(today, 21)
+        hc.put(hrv(0, 3, "v0"), hrv(0, 20, "v1"))
+        run()
+        assertEquals(listOf(today.toString()), sent.single().list("days").map { it.getString("day") })
+        now = at(today.plusDays(1), 8)
+        hc.put(hrv(-1, 3, "v2", 58.0))
+        run()
+        val d = sent.last().list("days").single { it.getString("day") == today.plusDays(1).toString() }
+        assertEquals("the evening before counts along", 53.0, d.getDouble("value"), 0.0)
+    }
+
     @Test
     fun what_is_sent_is_what_the_server_is_tested_with() {
         hc.put(
@@ -323,6 +372,8 @@ class EngineTest {
             DistanceRecord(at(ago(0), 8), SYDNEY, at(ago(0), 8, 42), SYDNEY, Length.kilometers(3.4), meta("d", now)), TotalCaloriesBurnedRecord(at(ago(0), 8), SYDNEY, at(ago(0), 8, 42), SYDNEY, Energy.kilocalories(182.0), meta("k", now)),
             weight(0, 71.9, "w1"), RestingHeartRateRecord(at(ago(0), 7), SYDNEY, 57, meta("r", now)), OxygenSaturationRecord(at(ago(0), 3), SYDNEY, Percentage(96.0), meta("o", now)),
             HeartRateRecord(at(ago(0), 8), SYDNEY, at(ago(0), 8, 30), SYDNEY, listOf(61L, 143L).mapIndexed { i, b -> HeartRateRecord.Sample(at(ago(0), 8, i), b) }, meta("h", now)),
+            HeartRateVariabilityRmssdRecord(at(ago(0), 3), SYDNEY, 48.3, meta("v", now)), RespiratoryRateRecord(at(ago(0), 3), SYDNEY, 14.2, meta("b", now)),
+            SkinTemperatureRecord(at(ago(1), 23), SYDNEY, at(ago(0), 7), SYDNEY, meta("t", now), listOf(SkinTemperatureRecord.Delta(at(ago(0), 1), TemperatureDelta.celsius(-0.3)))),
         )
         run()
         now = now.plusSeconds(3600)

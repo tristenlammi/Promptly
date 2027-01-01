@@ -12,7 +12,7 @@ import { Entry } from "./Entry";
 import { Grow } from "./Grow";
 import { isAsNeededOn, isCurrent } from "./meds";
 import { takeOne } from "./Medicines";
-import { allMetrics, metricDef } from "./metrics";
+import { allMetrics, metricDef, typeable } from "./metrics";
 import { COMMON_FEELINGS, HOW_BAD, understand } from "./parse";
 import { ago, valueOf } from "./say";
 import type { Symptom } from "./types";
@@ -51,7 +51,7 @@ function Inside({ start, onClose, item, macros, onAsk, onMore, onPeriod }: Omit<
   const [at, setAt] = useState<string | null>(start);
   const [others, setOthers] = useState(false);
   const [extra, setExtra] = useState<string | null>(start && start !== FEEL ? start : null);
-  const canLog = (id: string) => !!metricDef(data, id) && !["exercise", "heart"].includes(id) && !(id === "water" && macros);
+  const canLog = (id: string) => !!metricDef(data, id) && typeable(id) && !(id === "water" && macros);
 
   const rows = useMemo(() => {
     const own = data.settings.today_tiles.filter(canLog).slice(0, 5);

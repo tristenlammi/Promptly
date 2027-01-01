@@ -42,12 +42,12 @@ export function Bars7({ days, h = 56, letters = false, on = 6 }: { days: Day[]; 
 }
 
 /** From low to high for each day, with a dot for what it was at rest. */
-export function Ranges7({ days, h = 56, dot = true, on = 6 }: { days: Day[]; h?: number; dot?: boolean; on?: number }) {
+export function Ranges7({ days, h = 56, dot = true, on = 6, letters = false }: { days: Day[]; h?: number; dot?: boolean; on?: number; letters?: boolean }) {
   const all = days.flatMap((d) => (d.v === null ? [] : [d.v, d.lo ?? d.v, d.hi ?? d.v]));
   const lo = Math.min(...all);
   const span = Math.max(1, Math.max(...all) - lo);
   const y = (v: number) => ((v - lo) / span) * (h - 12);
-  return (
+  const row = (
     <div className="he-7" style={{ height: h }} aria-hidden>
       {days.map((d, i) =>
         d.v === null ? (
@@ -60,6 +60,14 @@ export function Ranges7({ days, h = 56, dot = true, on = 6 }: { days: Day[]; h?:
         ),
       )}
     </div>
+  );
+  return letters ? (
+    <div aria-hidden>
+      {row}
+      <Letters days={days} />
+    </div>
+  ) : (
+    row
   );
 }
 
@@ -80,17 +88,24 @@ export function Faces7({ days, size = 24, on = 6 }: { days: Day[]; size?: number
   );
 }
 
-/** A thin line through points ``x`` 0 to 1, in the width there is. */
-export function Line({ points, h = 34 }: { points: { x: number; v: number }[]; h?: number }) {
+/** How wide it is, to draw in real pixels. */
+export function useWide(): [React.RefObject<HTMLDivElement>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    setW(el.clientWidth);
     const ro = new ResizeObserver(() => setW(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  return [box, w];
+}
+
+/** A thin line through points ``x`` 0 to 1, in the width there is. */
+export function Line({ points, h = 34 }: { points: { x: number; v: number }[]; h?: number }) {
+  const [box, w] = useWide();
   const lo = Math.min(...points.map((p) => p.v));
   const span = Math.max(...points.map((p) => p.v)) - lo;
   const at = points.map((p) => [6 + p.x * (w - 12), span ? h - 7 - ((p.v - lo) / span) * (h - 14) : h / 2]);
@@ -131,7 +146,7 @@ export function Phases({ parts, h = 44 }: { parts: { id: string; name: string; m
 }
 
 /** "11 pm", or "23:00" where the clock has 24 hours. */
-const oclock = (h: number) => {
+export const oclock = (h: number) => {
   const says = new Date(2026, 0, 2, ((h % 24) + 24) % 24).toLocaleTimeString(undefined, { hour: "numeric" }).toLowerCase();
   return /^\d+$/.test(says) ? `${says}:00` : says;
 };
@@ -140,7 +155,7 @@ const oclock = (h: number) => {
  * Nights hung on the clock: where a bar begins they fell asleep, where it ends
  * they were up. ``days`` are the days on it, the oldest first.
  */
-export function Nights({ spans, days, top, bottom, h, scale = true, on, says }: { spans: Span[]; days: string[]; top: number; bottom: number; h: number; scale?: boolean; on?: number; says?: (day: string) => string }) {
+export function Nights({ spans, days, top, bottom, h, scale = true, on, says, onPick }: { spans: Span[]; days: string[]; top: number; bottom: number; h: number; scale?: boolean; on?: number; says?: (day: string) => string; onPick?: (day: string) => void }) {
   const [at, setAt] = useState<number | null>(null);
   const place = new Map(days.map((d, i) => [d, i]));
   const y = (t: number) => ((t - top) / Math.max(1, bottom - top)) * 100;
@@ -155,7 +170,7 @@ export function Nights({ spans, days, top, bottom, h, scale = true, on, says }: 
   });
   return (
     <div className={scale ? "he-nights" : undefined} aria-hidden>
-      <div className="he-sky" style={{ height: h }} onPointerMove={move} onPointerDown={move} onPointerLeave={says && (() => setAt(null))} onPointerCancel={says && (() => setAt(null))}>
+      <div className="he-sky" style={{ height: h }} onPointerMove={move} onPointerDown={move} onPointerLeave={says && (() => setAt(null))} onPointerCancel={says && (() => setAt(null))} onClick={onPick && (() => at !== null && has.has(days[at]) && onPick(days[at]))} data-pick={onPick ? "" : undefined}>
         {scale &&
           marks.map((t) => (
             <hr key={t} style={{ top: `${y(t)}%` }}/>

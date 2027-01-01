@@ -21,6 +21,19 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Health: your night as it went. When you were in deep, REM and light sleep and when you were awake, next to what's usual for you, with your heart rate, its variability, breathing and skin temperature while you slept, and arrows to the nights before. Needs the new Promptly for Android.
+- Health: your heart rate through the day, minute by minute, with your sleep and walks marked in it. Slide over it to read any moment. Below it the lowest, highest and resting rate, and the time in each zone.
+- Health: steps by the hour, and tiles for heart rate and variability.
+- Today and "Read me my day" can tell you in the morning how you slept, and Health's tile on the board shows it. Only if your night was really recorded: if you didn't wear your watch, nothing is said about it. A switch for reading it out is in Settings, Talking with Promptly.
+- Ask how you slept, what your heart rate did or how you're going, and the answer comes from what your watch recorded. What wasn't recorded, it says it doesn't know.
+- Promptly for Android 1.26.0: sends the detail of the last month from your watch, and asks once whether it may also read variability, breathing and skin temperature.
+
+### Changed
+
+- Health: a heart rate of every minute and steps of every hour now go to your own Promptly, where before only the day's totals did. They stay out of shared files and out of Macros.
+
 ## [0.79.1] - 2027-01-01
 
 ### Fixed

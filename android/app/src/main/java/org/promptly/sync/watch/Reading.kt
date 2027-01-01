@@ -13,6 +13,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -46,6 +47,9 @@ interface Reading {
 
     /** A total for each day that has one, on the clock of where it was measured. Of one app, or of all without counting anything twice. */
     suspend fun totals(kind: Kind, from: LocalDate, to: LocalDate, origin: String? = null): List<Total>
+
+    /** The steps of each stretch of an hour that has any, counted like [totals] without an origin. */
+    suspend fun hours(from: Instant, to: Instant): List<Pair<Instant, Long>>
 
     suspend fun km(from: Instant, to: Instant, origin: String): Double?
     suspend fun kcal(from: Instant, to: Instant, origin: String): Double?
@@ -110,6 +114,10 @@ class HealthConnect(private val client: HealthConnectClient) : Reading {
         }
     }
 
+    override suspend fun hours(from: Instant, to: Instant): List<Pair<Instant, Long>> =
+        client.aggregateGroupByDuration(AggregateGroupByDurationRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, to), Duration.ofHours(1)))
+            .mapNotNull { b -> b.result[StepsRecord.COUNT_TOTAL]?.takeIf { it > 0 }?.let { b.startTime to it } }
+
     // These two are of one app and one stretch of time, so nothing is there twice, and they are added
     // up here. Health Connect's own total would leave out an app that isn't on its list of sources, and
     // for energy it fills gaps with what a body burns at rest, which nobody measured.
@@ -140,6 +148,8 @@ class HealthConnect(private val client: HealthConnectClient) : Reading {
         fun client(context: Context): HealthConnectClient = HealthConnectClient.getOrCreate(context)
 
         fun canBackground(client: HealthConnectClient) = has(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
+        /** Skin temperature came later to Health Connect than the rest. */
+        fun canSkin(client: HealthConnectClient) = has(client, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE)
         fun canHistory(client: HealthConnectClient) = has(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
 
         private fun has(client: HealthConnectClient, feature: Int) = client.features.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE

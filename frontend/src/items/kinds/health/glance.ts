@@ -1,8 +1,8 @@
 import { addDays, daysBetween, parseDay } from "@/items/ui/format";
 
 import type { OwnLine } from "./lines";
-import { dailySeries, displayDecimals, fmtMetric, fmtNumber, goalFor, metricDef, rateToDisplay, unitLabel, type MetricDef } from "./metrics";
-import { ago, dayWords, rowWords, valueOf } from "./say";
+import { dailySeries, displayDecimals, fmtHours, fmtMetric, fmtNumber, goalFor, metricDef, rateToDisplay, unitLabel, type MetricDef } from "./metrics";
+import { ago, dayWords, NIGHTLY, rowWords, usualOf, valueOf } from "./say";
 import type { HealthData, Reading } from "./types";
 import { rowsOf } from "./watch";
 
@@ -14,10 +14,10 @@ import { rowsOf } from "./watch";
 
 /** Whose colour a number wears: the same everywhere on the page (page.css). */
 export function hueOf(mid: string): "sleep" | "move" | "body" | "heart" | "none" {
-  if (mid === "sleep") return "sleep";
+  if (mid === "sleep" || mid === "breathing" || mid === "skin") return "sleep";
   if (mid === "steps" || mid === "exercise") return "move";
   if (["weight", "body_fat", "waist", "hip", "chest", "arm", "thigh"].includes(mid)) return "body";
-  if (["resting_hr", "heart", "bp", "spo2"].includes(mid)) return "heart";
+  if (["resting_hr", "heart", "hrv", "bp", "spo2"].includes(mid)) return "heart";
   return "none";
 }
 
@@ -31,14 +31,30 @@ export interface Night {
   main: Reading;
 }
 
+/** Not the nap after lunch. Somebody who works nights sleeps by day: long is long. (backend: nights.py) */
+const ofTheNight = (r: Reading) => !r.bed || Number(r.at.slice(11, 13)) < 15 || (r.value ?? 0) >= 4;
+
+/** The days a night was recorded for, the oldest first. One that isn't there isn't a bad one: it's not known. */
+export function nightDays(data: HealthData, today: string): string[] {
+  return [...new Set(rowsOf(data, "sleep").filter((r) => r.value && r.at.slice(0, 10) <= today && ofTheNight(r)).map((r) => r.at.slice(0, 10)))];
+}
+
+/** The night they woke up from on ``day``. */
+export function nightOf(data: HealthData, day: string, today: string): (Night & { name: string }) | null {
+  const that = rowsOf(data, "sleep").filter((r) => r.value && r.at.slice(0, 10) === day && ofTheNight(r));
+  if (!that.length) return null;
+  const main = that.reduce((a, r) => ((r.value ?? 0) > (a.value ?? 0) ? r : a));
+  const name = day === today ? "Last night" : day === addDays(today, -1) ? "The night before last" : weekdayWords(day, today);
+  return { day, h: that.reduce((a, r) => a + (r.value ?? 0), 0), main, name };
+}
+
+/** "Monday 28 December", with its year when that isn't clear. */
+export const weekdayWords = (day: string, today: string) => `${parseDay(day).toLocaleDateString("en-GB", { weekday: "long" })} ${dayWords(day, today)}`;
+
 /** The newest night, when it's a recent one: "Last night", else "The night before last". */
 export function lastNight(data: HealthData, today: string): (Night & { name: string }) | null {
-  const rows = rowsOf(data, "sleep").filter((r) => r.value !== null && r.at.slice(0, 10) <= today);
-  const day = rows[rows.length - 1]?.at.slice(0, 10);
-  if (!day || day < addDays(today, -1)) return null;
-  const that = rows.filter((r) => r.at.slice(0, 10) === day);
-  const main = that.reduce((a, r) => ((r.value ?? 0) > (a.value ?? 0) ? r : a));
-  return { day, h: that.reduce((a, r) => a + (r.value ?? 0), 0), main, name: day === today ? "Last night" : "The night before last" };
+  const day = nightDays(data, today).pop();
+  return day && day >= addDays(today, -1) ? nightOf(data, day, today) : null;
 }
 
 const PHASES = ["deep", "rem", "light", "awake"] as const;
@@ -151,7 +167,21 @@ export function tileOf(data: HealthData, mid: string, today: string, line: OwnLi
   if (!def || !last) return null;
   const day = last.at.slice(0, 10);
   const out: Tile = { name: def.label, value: dayValue(data, mid, day), second: ago(day, today), day };
-  if (mid === "sleep") return { ...out, second: day === today ? "Last night" : day === addDays(today, -1) ? "The night before last" : out.second };
+  if (mid === "sleep") {
+    const n = nightOf(data, day, today);
+    return { ...out, value: n ? fmtHours(n.h) : out.value, second: n && day >= addDays(today, -1) ? n.name : out.second };
+  }
+  if ((mid in NIGHTLY || mid === "resting_hr") && day >= addDays(today, -1)) {
+    const v = dailySeries(rows, mid, def.agg, day, day)[0]?.v;
+    const u = usualOf(data, mid, day);
+    if (u && v !== undefined) {
+      const by = Math.round(v - u.mean);
+      if (mid === "resting_hr") return { ...out, second: Math.abs(by) < 2 ? "About your usual" : `${Math.abs(by)} ${by < 0 ? "less" : "more"} than usual` };
+      const r = (x: number) => Math.round(x * 10 ** def.decimals);
+      const where = r(v) < r(u.low) ? 0 : r(v) > r(u.high) ? 2 : 1;
+      return { ...out, second: (mid === "skin" ? ["Cooler than your usual", "Close to your usual", "Warmer than your usual"] : ["Lower than your usual", "In your usual range", "Higher than your usual"])[where] };
+    }
+  }
   if (mid === "bp") {
     // One reading is only a number; with enough of them it's the usual one that counts.
     const w = rowWords(data, mid, today, line);

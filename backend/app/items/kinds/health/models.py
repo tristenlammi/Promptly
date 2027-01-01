@@ -206,9 +206,10 @@ class Move(Slim):
 
 class DayTotal(Slim):
     """A day's number that the source adds up itself. ``low`` and ``high``
-    where the day has a spread (heart rate, oxygen)."""
+    where the day has a spread (heart rate, oxygen). Only ``skin`` can be under
+    nought: it's how far the night was from that person's own usual."""
 
-    v: float = Field(ge=0, le=1_000_000)
+    v: float = Field(ge=-50, le=1_000_000)
     low: float | None = Field(default=None, ge=0, le=1_000)
     high: float | None = Field(default=None, ge=0, le=1_000)
     src: str = Field(default="", max_length=16)
@@ -218,18 +219,22 @@ class DayTotal(Slim):
 
 
 class WatchDay(Slim):
-    """What a watch or phone knows about one day. Kept small: every beat and
-    step stays on the phone, only the day's own numbers come here, so ten
-    years of them are quick to open."""
+    """What a watch or phone knows about one day. Kept small: only the day's
+    own numbers are in here, so ten years of them are quick to open. What it
+    measured through the day is beside the file (``detail.py``)."""
 
     steps: DayTotal | None = None
     resting_hr: DayTotal | None = None
     heart: DayTotal | None = None
     spo2: DayTotal | None = None
+    # Measured while asleep, and under the day they woke up on.
+    hrv: DayTotal | None = None  # ms between beats, and how much that varies
+    breathing: DayTotal | None = None  # breaths a minute
+    skin: DayTotal | None = None  # °C from their own usual
     sleep: list[SleepSpan] = Field(default_factory=list, max_length=12)
     moves: list[Move] = Field(default_factory=list, max_length=40)
 
-    SLIM: ClassVar[tuple[str, ...]] = ("steps", "resting_hr", "heart", "spo2", "sleep", "moves")
+    SLIM: ClassVar[tuple[str, ...]] = ("steps", "resting_hr", "heart", "spo2", "hrv", "breathing", "skin", "sleep", "moves")
 
 
 # ----------------------------------------------------------------- symptoms

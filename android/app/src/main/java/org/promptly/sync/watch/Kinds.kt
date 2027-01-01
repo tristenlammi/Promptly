@@ -8,9 +8,12 @@ import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
@@ -30,6 +33,9 @@ enum class Kind(val key: String, val title: String, val type: KClass<out Record>
     STEPS("steps", "Steps", StepsRecord::class, "steps", true),
     HEART("heart", "Heart rate", HeartRateRecord::class, "heart", true),
     RESTING("resting_hr", "Resting heart rate", RestingHeartRateRecord::class, "resting_hr", true),
+    VARIABILITY("hrv", "Heart rate variability", HeartRateVariabilityRmssdRecord::class, "hrv", true),
+    BREATHING("breathing", "Breathing rate", RespiratoryRateRecord::class, "breathing", true),
+    SKIN("skin", "Skin temperature", SkinTemperatureRecord::class, "skin", true),
     EXERCISE("move", "Exercise", ExerciseSessionRecord::class, first = true, also = listOf(DistanceRecord::class, TotalCaloriesBurnedRecord::class)),
     WEIGHT("weight", "Weight", WeightRecord::class),
     BODY_FAT("body_fat", "Body fat", BodyFatRecord::class),
@@ -41,6 +47,9 @@ enum class Kind(val key: String, val title: String, val type: KClass<out Record>
     /** Android's permission without which there is nothing to read. */
     val needs: String get() = HealthPermission.getReadPermission(type)
 
+    /** Measured while asleep: an evening's belongs to the night that is coming, so to the day after. */
+    val nightly: Boolean get() = this == VARIABILITY || this == BREATHING || this == SKIN
+
     /** How far and how much energy: a walk is still a walk without them. */
     val extras: Set<String> get() = also.mapTo(LinkedHashSet()) { HealthPermission.getReadPermission(it) }
 
@@ -50,6 +59,9 @@ enum class Kind(val key: String, val title: String, val type: KClass<out Record>
 
         /** Chosen beforehand: what a watch measures by itself. */
         val usual: Set<Kind> = entries.filterTo(LinkedHashSet()) { it.first }
+
+        /** What an app older than 1.26 didn't know: offered once to who was connected already. */
+        val added: Set<Kind> = linkedSetOf(VARIABILITY, BREATHING, SKIN)
 
         fun of(keys: Collection<String>): Set<Kind> = entries.filterTo(LinkedHashSet()) { it.key in keys }
 

@@ -11,7 +11,7 @@ import java.time.LocalDate
  * back: ids and days, and of the numbers a short mark (steps keep theirs, to see which of two
  * counts is higher). Private to the app, never in a backup, and emptied by Stop.
  */
-class Book(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+class Book(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE kept (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
         db.execSQL("CREATE TABLE days (metric TEXT NOT NULL, day TEXT NOT NULL, sig TEXT NOT NULL, steps REAL, name TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (metric, day))")
@@ -19,7 +19,11 @@ class Book(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(cont
         db.execSQL("CREATE INDEX records_of ON records (kind, day)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+    /** 2: how a day and a night went goes along. So the last month goes once more; who measured with what is still known. */
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        for (t in listOf("days", "records")) db.delete(t, null, null)
+        db.delete("kept", "k NOT LIKE 'with:%' AND k NOT IN ('clock', 'floor')", null)
+    }
 
     class SentDay(val sig: String, val steps: Double?, val from: From)
 

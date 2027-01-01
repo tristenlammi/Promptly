@@ -146,6 +146,15 @@ def health_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
     }
 
 
+async def last_night(db: AsyncSession, file_id: uuid.UUID, data: dict, now: datetime) -> dict | None:
+    """Only when something recorded it: a night that isn't there isn't a bad one."""
+    from app.items.kinds.health import detail
+    from app.items.kinds.health import science as S
+
+    n = await detail.night_of(db, file_id, data, now.date(), now)
+    return n and {"h": S.fmt_value(data, "sleep", n["h"]), "say": n["say"], "phases": n["phases"], "url": item_url("health", file_id) + "?look=sleep"}
+
+
 # ---------------------------------------------------------------- nutrition
 
 
@@ -655,7 +664,12 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
             sec[key] = value
         return found[1].data
 
-    await add("health", "health", lambda fid, d, _f: health_section(fid, d, now))
+    health = await add("health", "health", lambda fid, d, _f: health_section(fid, d, now))
+    if health and sec.get("health"):
+        try:
+            sec["health"]["night"] = await last_night(db, uuid.UUID(sec["health"]["file_id"]), health, now)
+        except Exception:  # noqa: BLE001
+            await trouble(db, user, out, "health")
     # Macros' day ends at 3 in the morning.
     macros_day = service.make_context(db, user, None, get_spec("meals"))
     food = await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, macros_day.today))

@@ -993,6 +993,8 @@ async def archive(
         db, user, row, doc, kept, base_revision=None, source="manual",
         keep_version=True, version_label=f"Before archiving up to {before_day}", trash_removed=False,
     )
+    if spec.after_archive is not None:
+        await spec.after_archive(db, row.id, new_row.id, before_day)
     return new_row
 
 

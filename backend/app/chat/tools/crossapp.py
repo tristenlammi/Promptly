@@ -77,7 +77,7 @@ class MyDayTool(Tool):
     max_content_chars = 14_000
     description = (
         "The user's day or days across all their apps at once: events, tasks due and overdue, bills, workouts, meals, "
-        "shifts, birthdays, trips, habits left. For 'what's on tomorrow', 'what's my week like', 'am I busy Friday'."
+        "shifts, birthdays, trips, habits left, and how they slept if it was recorded. For 'what's on tomorrow', 'what's my week like', 'am I busy Friday'."
     )
     core = True
     parameters: dict[str, Any] = {
@@ -175,6 +175,20 @@ class MyDayTool(Tool):
                 if h:
                     left = [x["name"] for x in h["habits"] if not x["done"] and x["must"]]
                     put(today, "23:59", f"habits left today: {', '.join(left)}" if left else "habits: all done today")
+
+        # ---- the nights before these days, where a watch recorded them
+        found = await _primary(ctx, "health") if first <= today else None
+        if found:
+            try:
+                from app.items.kinds.health import detail
+                from app.items.kinds.health.science import fmt_value
+
+                for d in days:
+                    n = await detail.night_of(ctx.db, found[0].id, found[1].data or {}, d, now) if d <= today else None
+                    if n:
+                        put(d, "00:00", f"slept {fmt_value(found[1].data, 'sleep', n['h'])} the night before (recorded). {n['say']}")
+            except Exception:  # noqa: BLE001
+                logger.exception("my_day: the nights failed")
 
         # ---- workouts
         found = await _primary(ctx, "workout")

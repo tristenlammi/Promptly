@@ -14,8 +14,9 @@ order. What makes that safe:
 * What the person typed counts before what a watch saw: the same night, or the
   same measurement, is never there twice (``rows``, ``without_twins``).
 
-Every beat and every step stays on the phone. Only a day's own numbers, its
-sleeps and its walks come here (``models.WatchDay``).
+A day's own numbers, its sleeps and its walks go in the file
+(``models.WatchDay``). What was measured through the day (each minute's heart
+rate, each hour's steps, a night's phases) is kept beside it (``detail.py``).
 
 The page works out the same in ``frontend/src/items/kinds/health/watch.ts``.
 """
@@ -29,7 +30,12 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .models import DAY, MAX_GONE, MAX_READINGS, MAX_WATCH_DAYS
 
-DAY_METRICS = ("steps", "resting_hr", "heart", "spo2")
+DAY_METRICS = ("steps", "resting_hr", "heart", "spo2", "hrv", "breathing", "skin")
+# What there can be of each (steps: anything a person can walk).
+POSSIBLE = {"resting_hr": (20, 250), "heart": (20, 260), "spo2": (50, 100), "hrv": (1, 400), "breathing": (3, 60), "skin": (-15, 15)}
+# What a watch shows by itself, in this order, for who hasn't chosen anything.
+BY_ITSELF = ("sleep", "heart", "steps", "resting_hr", "hrv")
+MOST_TILES = 24
 # What comes as one measurement at one moment, and is an ordinary reading here.
 POINTS = ("weight", "body_fat", "bp", "glucose", "temperature", "spo2", "resting_hr")
 MAX_AHEAD = timedelta(hours=26)  # a watch in a later time zone, not a wrong clock
@@ -50,8 +56,8 @@ class DayIn(BaseModel):
     without a value when there's nothing left of that day."""
 
     day: str = Field(pattern=DAY)
-    metric: Literal["steps", "resting_hr", "heart", "spo2"]
-    value: float | None = Field(ge=0, le=200_000)
+    metric: Literal["steps", "resting_hr", "heart", "spo2", "hrv", "breathing", "skin"]
+    value: float | None = Field(ge=-15, le=200_000)
     low: float | None = Field(default=None, ge=0, le=300)
     high: float | None = Field(default=None, ge=0, le=300)
     source: From = Field(default_factory=From)
@@ -76,6 +82,8 @@ class RecordIn(BaseModel):
     rem: int = Field(default=0, ge=0, le=1440)
     light: int = Field(default=0, ge=0, le=1440)
     awake: int = Field(default=0, ge=0, le=1440)
+    # … and one after the other, each in seconds ("gap": nothing known)
+    stages: list[tuple[Literal["deep", "rem", "light", "awake", "gap"], int]] = Field(default_factory=list, max_length=1_500)
     # move
     what: str = Field(default="", max_length=40)
     km: float | None = Field(default=None, ge=0, le=2000)
@@ -84,8 +92,20 @@ class RecordIn(BaseModel):
     changed: datetime | None = None
 
 
+class DetailIn(BaseModel):
+    """What was measured through one day, on the clock of where it was: the
+    average of each minute (``heart``) or the count of each hour (``steps``);
+    0 where there's nothing. Comes along with that day's own number."""
+
+    day: str = Field(pattern=DAY)
+    metric: Literal["heart", "steps"]
+    values: list[int] = Field(max_length=1440)
+    source: From = Field(default_factory=From)
+
+
 class Import(BaseModel):
     days: list[dict] = Field(default_factory=list, max_length=4_000)
+    details: list[dict] = Field(default_factory=list, max_length=400)
     records: list[dict] = Field(default_factory=list, max_length=4_000)
     deleted: list[str] = Field(default_factory=list, max_length=4_000)
 
@@ -197,7 +217,7 @@ def rows(data: dict, metric: str) -> list[dict]:
     Measured days look like readings here (``src`` says where they're from)."""
     out = [r for r in data.get("readings") or [] if r["metric"] == metric]
     watch = data.get("watch") or {}
-    if watch and metric in ("steps", "resting_hr", "spo2", "heart"):
+    if watch and metric in DAY_METRICS:
         # A day the person has a number for already: steps take the higher of
         # the two (below, ``science.daily``), the others keep theirs.
         have = {r["at"][:10] for r in out} if metric != "steps" else set()
@@ -271,7 +291,8 @@ def _empty_day(data: dict, d: DayIn) -> bool:
 def _take_day(data: dict, d: DayIn, now: datetime, gone: set[str]) -> bool:
     if date.fromisoformat(d.day) > (now + MAX_AHEAD).date():
         raise Skip("that day hasn't been yet")
-    if d.metric == "resting_hr" and not 20 <= d.value <= 250 or d.metric == "heart" and not 20 <= d.value <= 260 or d.metric == "spo2" and not 50 <= d.value <= 100:
+    lo, hi = POSSIBLE.get(d.metric, (0, 200_000))
+    if not lo <= d.value <= hi:
         raise Skip("that number isn't possible")
     if day_id(d.day, d.metric) in gone:
         return False
@@ -289,7 +310,7 @@ def _take_day(data: dict, d: DayIn, now: datetime, gone: set[str]) -> bool:
                 return False
         elif d.metric != "steps" or d.value <= old["v"]:
             return False  # a second device: only its higher count of steps says more
-    new = {"v": round(d.value, 1), "low": d.low, "high": d.high, "src": src["id"], "rev": rev}
+    new = {"v": round(d.value, 2 if d.metric == "skin" else 1), "low": d.low, "high": d.high, "src": src["id"], "rev": rev}
     if old and {k: old.get(k) for k in ("v", "low", "high")} == {k: new[k] for k in ("v", "low", "high")}:
         return False
     data["watch"].setdefault(d.day, day)[d.metric] = {k: v for k, v in new.items() if v}
@@ -387,6 +408,7 @@ def merge(data: dict, got: Import, now: datetime) -> dict[str, Any]:
     for k, empty in (("watch", {}), ("sources", []), ("gone", [])):
         data.setdefault(k, empty)
     first = not data["sources"]
+    had = {m for m in BY_ITSELF if any(w.get(m) for w in data["watch"].values())}
     gone = set(data["gone"])
     here = _where(data)
     # Corrected by hand since it came: it's the person's now.
@@ -414,8 +436,28 @@ def merge(data: dict, got: Import, now: datetime) -> dict[str, Any]:
     data["readings"].sort(key=lambda r: r["at"])
     if first and saved and not data["settings"]["today_tiles"]:
         # A watch, and nothing chosen to keep an eye on: what it measures by itself.
-        data["settings"]["today_tiles"] = [m for m in ("sleep", "steps", "resting_hr") if any(w.get(m) for w in data["watch"].values())]
+        data["settings"]["today_tiles"] = [m for m in BY_ITSELF if any(w.get(m) for w in data["watch"].values())]
+    elif not first:
+        # A first send comes in parts, and a watch learns to measure more. Who
+        # chose their own only gets what no watch could send them before.
+        tiles = data["settings"]["today_tiles"]
+        theirs = not tiles or not set(tiles) <= set(BY_ITSELF)
+        for m in BY_ITSELF:
+            if m not in had and (m == "hrv" or not theirs) and any(w.get(m) for w in data["watch"].values()):
+                show(data, m)
     return {"saved": saved, "removed": removed, "skipped": skipped, "heard": heard}
+
+
+def show(data: dict, metric: str) -> bool:
+    """Something the watch didn't send before: it shows itself once, among what
+    they follow. Taken away again, it stays away."""
+    tiles = data["settings"]["today_tiles"]
+    if metric in tiles or len(tiles) >= MOST_TILES:
+        return False
+    tiles.append(metric)
+    if set(tiles) <= set(BY_ITSELF):
+        tiles.sort(key=BY_ITSELF.index)
+    return True
 
 
 def take_out(data: dict, rid: str) -> bool:

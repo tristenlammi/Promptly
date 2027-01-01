@@ -83,3 +83,51 @@ test("a tile opens its history, and the week lines everything up", async ({ alic
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Health" })).toBeVisible();
 });
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+test("a watch's night and day: as they went, and never a word about a night it didn't record", async ({ bob: page }) => {
+  await openHealth(page);
+  const file = new URL(page.url()).pathname;
+  const auth = await page.evaluate(async () => (await (await fetch("/api/auth/refresh", { method: "POST" })).json()).access_token as string);
+  const today = (await (await page.request.get("/api/items/k/health/detail", { headers: { Authorization: `Bearer ${auth}` } })).json()).day as string;
+  const source = { name: "Pretend Watch", kind: "watch" };
+  const day = (n: number) => {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  };
+  const bring = async (body: object) => {
+    const r = await page.request.post("/api/items/k/health/import", { headers: { Authorization: `Bearer ${auth}` }, data: body });
+    expect(r.ok(), await r.text()).toBe(true);
+  };
+  // As if no watch ever sent anything, also on a second run.
+  const at = `/api/items/${file.split("/").pop()}`;
+  const doc = await (await page.request.get(at, { headers: { Authorization: `Bearer ${auth}` } })).json();
+  const clean = { ...doc.data, watch: {}, sources: [], gone: [], settings: { ...doc.data.settings, today_tiles: [] } };
+  expect((await page.request.put(at, { headers: { Authorization: `Bearer ${auth}` }, data: { data: clean, base_revision: doc.revision } })).ok()).toBe(true);
+
+  // The night before last, and a heart rate from just after midnight. Nothing of last night.
+  const stages = [["awake", 600], ["light", 9000], ["deep", 4200], ["rem", 5400], ["light", 7200]];
+  const night = (n: number) => ({ id: `e2e-${day(n)}`, type: "sleep", start: `${day(n + 1)}T16:00:00Z`, end: `${day(n + 1)}T23:20:00Z`, deep: 70, rem: 90, light: 270, awake: 10, stages, source });
+  await bring({
+    days: [{ day: today, metric: "heart", value: 61, low: 55, high: 70, source }, { day: today, metric: "steps", value: 900, source }],
+    details: [{ day: today, metric: "heart", values: Array.from({ length: 120 }, (_, i) => 55 + (i % 15)), source }, { day: today, metric: "steps", values: [900], source }],
+    records: [],
+    deleted: [],
+  });
+  await page.goto(`${file}?look=heart`);
+  const heart = page.getByRole("region", { name: "Heart rate" });
+  await expect(heart.getByRole("img", { name: /^Heart rate, today/ })).toBeVisible();
+  await expect(heart.getByText("Lowest", { exact: true })).toBeVisible();
+  await expect(page.getByText(/(short|poor|restless|good|ordinary) night/i)).toHaveCount(0);
+
+  await bring({ days: [], records: [night(0)], deleted: [] });
+  await page.goto(`${file}?look=sleep`);
+  const sleep = page.getByRole("region", { name: "Sleep" });
+  await expect(sleep.getByRole("img", { name: /^The phases of the night: Deep 1h 10m/ })).toBeVisible();
+  await expect(sleep.getByText(/up once|Asleep after/).first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(file);
+  await expect(page.getByRole("button", { name: /7h 10m/ }).first()).toBeVisible();
+});

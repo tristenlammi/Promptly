@@ -102,7 +102,7 @@ export function understand(text: string, data: HealthData, now: string, opts: { 
     const u = unit?.toLowerCase();
     let v: number;
     if (u && UNITS[u] && UNITS[u][0] === m.dim) {
-      const key = { weight: "weight_unit", length: "length_unit", glucose: "glucose_unit", temp: "temp_unit", water: "water_unit", none: "weight_unit" }[m.dim];
+      const key = { weight: "weight_unit", length: "length_unit", glucose: "glucose_unit", temp: "temp_unit", tempdiff: "temp_unit", water: "water_unit", none: "weight_unit" }[m.dim];
       v = fromDisplay(value, m.dim, { ...s, [key]: UNITS[u][1] });
     } else if (u && u !== m.unit.toLowerCase() && !(u === "%" && m.unit === "%") && u !== "bpm") return "?";
     else v = fromDisplay(value, m.dim, s);

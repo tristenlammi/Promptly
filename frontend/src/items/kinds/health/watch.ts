@@ -7,7 +7,7 @@ import type { HealthData, Reading, SleepSpan } from "./types";
  * comes first.
  */
 
-export const DAY_METRICS = ["steps", "resting_hr", "heart", "spo2"] as const;
+export const DAY_METRICS = ["steps", "resting_hr", "heart", "spo2", "hrv", "breathing", "skin"] as const;
 type DayMetric = (typeof DAY_METRICS)[number];
 const MAX_GONE = 5000;
 

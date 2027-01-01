@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 
-SECTIONS = ("weather", "events", "tasks", "bills", "birthdays", "mail")
+SECTIONS = ("weather", "sleep", "events", "tasks", "bills", "birthdays", "mail")
 END = "That's it."
 MORE = "The rest is on Today."
 # Asked for in any Talk conversation (the fast path, no model).

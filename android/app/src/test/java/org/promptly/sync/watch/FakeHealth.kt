@@ -3,9 +3,12 @@ package org.promptly.sync.watch
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
@@ -59,6 +62,9 @@ class FakeHealth(private val zone: ZoneId) : Reading {
         is WeightRecord -> r.time
         is RestingHeartRateRecord -> r.time
         is OxygenSaturationRecord -> r.time
+        is HeartRateVariabilityRmssdRecord -> r.time
+        is RespiratoryRateRecord -> r.time
+        is SkinTemperatureRecord -> r.startTime
         else -> error("not in the fake")
     }
 
@@ -82,6 +88,11 @@ class FakeHealth(private val zone: ZoneId) : Reading {
                 else -> Total(day, Math.round(rs.map { (it as RestingHeartRateRecord).beatsPerMinute }.average()).toDouble(), n = 1.0, origins = origins)
             }
         }.sortedBy { it.day }
+    }
+
+    override suspend fun hours(from: Instant, to: Instant): List<Pair<Instant, Long>> {
+        val all = records(StepsRecord::class, from, to)
+        return all.groupBy { it.startTime.truncatedTo(java.time.temporal.ChronoUnit.HOURS) }.map { (h, rs) -> h to rs.groupBy { it.metadata.dataOrigin.packageName }.maxOf { (_, x) -> x.sumOf { it.count } } }.sortedBy { it.first }
     }
 
     override suspend fun km(from: Instant, to: Instant, origin: String): Double? = records(DistanceRecord::class, from, to, origin).takeIf { it.isNotEmpty() }?.sumOf { it.distance.inKilometers }

@@ -5,7 +5,10 @@ import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord.Stage
 import androidx.health.connect.client.records.WeightRecord
@@ -16,6 +19,7 @@ import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Pressure
 import androidx.health.connect.client.units.Temperature
+import androidx.health.connect.client.units.TemperatureDelta
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +63,43 @@ class RowsTest {
         assertFalse(o.has("light") || o.has("deep"))
         val mixed = rows().record(Kind.SLEEP, night(listOf(stage(0, 60, Stage_DEEP), stage(60, 480, Stage_SLEEPING))))!!.json()
         assertEquals(420, mixed.getInt("light"))
+    }
+
+    @Test
+    fun a_night_goes_phase_by_phase() {
+        fun through(vararg s: Stage) = rows().record(Kind.SLEEP, night(s.toList()))!!.json().optJSONArray("stages")?.toString()
+        // Two that touch are one, and what nothing is known of is a gap.
+        assertEquals("""[["light",3600],["deep",3600],["gap",600],["rem",5400],["awake",300],["light",15300]]""",
+            through(stage(0, 30, Stage_LIGHT), stage(30, 60, Stage_LIGHT), stage(60, 120, Stage_DEEP), stage(130, 220, Stage_REM), stage(220, 225, Stage_AWAKE), stage(225, 480, Stage_LIGHT)))
+        assertNull("one that only knows asleep or awake has no phases", through(stage(0, 400, Stage_SLEEPING), stage(400, 480, Stage_AWAKE)))
+        assertNull(through())
+    }
+
+    @Test
+    fun what_is_measured_asleep_belongs_to_the_morning_after() {
+        fun hrv(t: String, ms: Double) = Instant.parse(t).let { HeartRateVariabilityRmssdRecord(it, SYDNEY, ms, meta("v$t", it)) }
+        // 23:30, 03:00 and 06:00 are one night; 19:00 the evening after is the next one.
+        val all = rows().nightly(listOf(hrv("2026-12-28T12:30:00Z", 40.0), hrv("2026-12-28T16:00:00Z", 50.0), hrv("2026-12-28T19:00:00Z", 63.0), hrv("2026-12-29T08:00:00Z", 44.0)))
+        assertEquals(listOf(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 30)), all.map { it.first.day })
+        assertEquals(listOf(51.0, 44.0), all.map { it.first.value })
+        assertEquals(40.0, all[0].first.low!!, 0.0)
+        assertNull(all[1].first.low)
+        fun delta(c: Double) = SkinTemperatureRecord.Delta(bed.plusSeconds(60), TemperatureDelta.celsius(c))
+        fun skin(d: List<SkinTemperatureRecord.Delta>) = SkinTemperatureRecord(bed, SYDNEY, bed.plusSeconds(8 * 3600), SYDNEY, meta("k", changed), d)
+        val t = rows().nightly(listOf(skin(listOf(delta(-0.5), delta(-0.2))))).single().first
+        assertEquals(-0.35, t.value!!, 0.001)
+        assertEquals(LocalDate.of(2026, 12, 29), t.day)
+        assertEquals(emptyList<Any>(), rows().nightly(listOf(skin(emptyList()))))
+    }
+
+    @Test
+    fun each_minute_on_the_clock_it_was_measured_on() {
+        fun beats(offset: ZoneOffset, vararg at: Pair<String, Long>) = at.map { (t, b) -> HeartRateRecord.Sample(Instant.parse(t), b) }.let { HeartRateRecord(it.first().time, offset, it.last().time.plusSeconds(1), offset, it, meta("h${at[0]}", changed)) }
+        val day = LocalDate.of(2026, 12, 29)
+        val m = rows().minutes(day, listOf(beats(SYDNEY, "2026-12-28T12:59:50Z" to 99, "2026-12-28T13:00:05Z" to 60, "2026-12-28T13:00:50Z" to 65, "2026-12-28T13:03:00Z" to 58)))
+        assertEquals(listOf(63, 0, 0, 58), m)
+        assertEquals(61, rows().minutes(day, listOf(beats(ZoneOffset.ofHours(1), "2026-12-29T07:30:00Z" to 61)))[8 * 60 + 30])
+        assertEquals(emptyList<Int>(), rows().minutes(day.plusDays(3), listOf(beats(SYDNEY, "2026-12-28T13:00:05Z" to 60))))
     }
 
     @Test

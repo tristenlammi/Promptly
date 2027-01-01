@@ -20,14 +20,16 @@ is :class:`ItemDocument` — validated JSON with a revision number.
 * :class:`ItemState` — server-only state an item keeps beside its file and
   never in it: sync cursors, a bank token (encrypted), the AI panel's
   thread. Keyed by file + key.
+* :class:`HealthDetail` - what a watch measured through one day, beside the
+  Health file.
 """
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -151,3 +153,18 @@ class ItemState(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
+
+
+class HealthDetail(Base):
+    """What a watch measured through one day of somebody's Health: ``what`` is
+    ``heart`` (the average of each minute), ``steps`` (each hour's) or the id
+    of a sleep (its phases, one after the other). The Health file holds the
+    day's own numbers; this is only ever read a day at a time."""
+
+    __tablename__ = "health_detail"
+
+    file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    what: Mapped[str] = mapped_column(String(24), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

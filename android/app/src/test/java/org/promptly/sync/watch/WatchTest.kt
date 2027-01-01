@@ -18,7 +18,7 @@ import java.time.ZoneId
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class WatchTest {
-    private val nothing = Does({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val nothing = Does({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     private fun file(path: String) = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "app/src/$path").takeIf(File::exists) ?: File(it, "src/$path") }.first { it.exists() }.readText()
 
     @Test
@@ -30,9 +30,9 @@ class WatchTest {
     }
 
     @Test
-    fun five_are_chosen_beforehand_and_only_those_are_asked_for() {
-        assertEquals(listOf("Sleep", "Steps", "Heart rate", "Resting heart rate", "Exercise"), Kind.usual.map { it.title })
-        assertEquals(setOf("SLEEP", "STEPS", "HEART_RATE", "RESTING_HEART_RATE", "EXERCISE", "DISTANCE", "TOTAL_CALORIES_BURNED"), Kind.permissions(Kind.usual).map { it.substringAfter("READ_") }.toSet())
+    fun eight_are_chosen_beforehand_and_only_those_are_asked_for() {
+        assertEquals(listOf("Sleep", "Steps", "Heart rate", "Resting heart rate", "Heart rate variability", "Breathing rate", "Skin temperature", "Exercise"), Kind.usual.map { it.title })
+        assertEquals(setOf("SLEEP", "STEPS", "HEART_RATE", "RESTING_HEART_RATE", "HEART_RATE_VARIABILITY", "RESPIRATORY_RATE", "SKIN_TEMPERATURE", "EXERCISE", "DISTANCE", "TOTAL_CALORIES_BURNED"), Kind.permissions(Kind.usual).map { it.substringAfter("READ_") }.toSet())
     }
 
     @Test
@@ -50,6 +50,14 @@ class WatchTest {
         assertNull(p("promptly://health/watch?server=https%3A%2F%2Fme.example&code=abcdefgh1234", null))
         assertNull(p("promptly://health/watch"))
         assertNull(p("promptly://health/other?server=https%3A%2F%2Fme.example&code=abcdefgh1234"))
+    }
+
+    @Test
+    fun a_phone_without_skin_temperature_isnt_offered_it_and_misses_nothing() {
+        val s = Seen(server = "me.example", on = true, canSkin = false, granted = Kind.permissions(Kind.usual) - Kind.SKIN.needs, state = State.FINE, fine = 1)
+        assertFalse(Kind.SKIN in s.offered)
+        assertTrue(s.lost.isEmpty())
+        assertEquals(setOf(Kind.SKIN), s.copy(canSkin = true).lost)
     }
 
     @Test

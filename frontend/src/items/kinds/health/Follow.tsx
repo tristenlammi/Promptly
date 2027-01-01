@@ -9,7 +9,7 @@ import { Toggle } from "@/components/shared/Toggle";
 
 import { ConnectWatch } from "./Connect";
 import type { Item } from "./edit";
-import { allMetrics, metricDef, type MetricDef } from "./metrics";
+import { allMetrics, MEASURED, metricDef, type MetricDef } from "./metrics";
 import type { Settings } from "./types";
 import { allRows } from "./watch";
 
@@ -19,7 +19,7 @@ export function FollowSheet({ item, open, onClose, macros }: { item: Item; open:
   const tiles = data.settings.today_tiles;
   const rows = allRows(data);
   const on = tiles.map((id) => metricDef(data, id)).filter((m): m is MetricDef => !!m && !(m.id === "water" && macros));
-  const others = [...allMetrics(data), ...["exercise", "heart"].filter((id) => rows[id]).map((id) => metricDef(data, id) as MetricDef)].filter((m) => !tiles.includes(m.id) && !(m.id === "water" && macros));
+  const others = [...allMetrics(data), ...MEASURED.filter((m) => rows[m.id])].filter((m) => !tiles.includes(m.id) && !(m.id === "water" && macros));
   // What they've written down before, first.
   others.sort((a, b) => Number(!!rows[b.id]) - Number(!!rows[a.id]));
   const move = (id: string, by: number) =>

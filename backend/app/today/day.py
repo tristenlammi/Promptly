@@ -338,8 +338,38 @@ async def gather(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
     session = next((s for s in (sec.get("workout") or {}).get("sessions") or [] if s.get("status") == "planned"), None)
     if session:
         raw["workout"] = {"name": session["name"], "url": sec["workout"]["url"]}
+    try:
+        raw["sleep"] = await _slept(db, user, out, now)
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, out, "health")
     raw["failed"] = set(out.get("failed") or ())
     return raw
+
+
+async def _slept(db: AsyncSession, user: User, out: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The night, if anything recorded it. What the page in Health says, short."""
+    if not 4 <= now.hour < 18:
+        return None
+    from app.items.kinds.health import detail, nights, phones
+
+    from .core import _primary, item_url
+
+    found = await _primary(db, user, "health", out)
+    if not found or not (found[1].data or {}).get("sources"):
+        return None  # no watch: what they type about their night, they know
+    row, doc = found
+    n = await detail.night_of(db, row.id, doc.data, now.date(), now)
+    if n is None:
+        # It may still be on the phone: the next look at Today has it then.
+        await phones.ask(user.id)
+        return None
+    use = n["usual"]
+    diff = n["h"] - use["h"] if use else None
+    return {
+        "level": n["level"], "why": n["why"], "long": nights.long(n["h"]), "than": nights._than(diff) or None,
+        "awake": nights.said(n["phases"]["awake"]) if n["phases"] and n["phases"]["awake"] >= 20 else None,
+        "url": item_url("health", row.id) + "?look=sleep",
+    }
 
 
 # --------------------------------------------------------------- who says it
@@ -638,8 +668,8 @@ async def for_today(
         "gaps": gaps,
         # Something there was no room for: read aloud, "That's it." would be untrue.
         "more": len(chosen) < len(found),
-        # Not "Nothing on today." and the like: that can wait until they look.
-        "worth_a_push": any(f.day in ("today", "past") and f.groups[0].words[0] != "nothing" for f in chosen),
+        # Not "Nothing on today." and the like, nor how they slept: that can wait until they look.
+        "worth_a_push": any(f.kind != "sleep" and f.day in ("today", "past") and f.groups[0].words[0] != "nothing" for f in chosen),
     }
 
 

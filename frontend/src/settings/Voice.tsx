@@ -24,6 +24,7 @@ export function Calls() {
 
 const DAY: [BriefingSection, string][] = [
   ["weather", "Weather"],
+  ["sleep", "How you slept, if it was recorded"],
   ["events", "Events, and when to leave"],
   ["tasks", "Tasks for today, and late ones"],
   ["bills", "Bills"],

@@ -11,7 +11,9 @@ What people wrote themselves (titles, names) only ever appears as a name that
 links to its own thing. It is cleaned (one line, no links, not too long) and
 can't add a sentence, an address or a button.
 
-Never read here: Journal, Health, Rooms, Porch, Passwords, Home.
+Of Health only the last night is read, and only if it was recorded: a night
+nothing is known about is never mentioned (``health/nights.py``). Never read
+here: Journal, Rooms, Porch, Passwords, Home.
 """
 from __future__ import annotations
 
@@ -809,6 +811,28 @@ def _weather_facts(d: Day) -> list[Fact]:
     return []
 
 
+SLEEP_WEIGHT = {"poor": 62, "good": 44, "fair": 31}
+
+
+def _sleep_fact(d: Day, asked: bool) -> Fact | None:
+    """How they slept, in the morning. ``raw["sleep"]`` is only there when the
+    night was recorded, and has no ``level`` when it looks cut short: then
+    there's nothing to say, and above all not that it was a bad one."""
+    s = d.raw.get("sleep")
+    if not s or not s.get("level") or d.now.hour < 4 or not (d.phase == "morning" or (asked and d.phase == "afternoon")):
+        return None
+    link = {"good": "slept well", "poor": "didn't sleep well", "fair": "slept"}[s["level"]]
+    than = f", {s['than']}" if s.get("than") else ""
+    if s["level"] == "fair":
+        parts = _s("You ", (link, s.get("url")), f" {s['long']} last night{than}.")
+    elif s["why"] == "restless" and s.get("awake"):
+        parts = _s("You ", (link, s.get("url")), f" last night: {s['long']}, and awake for {s['awake']} in between.")
+    else:
+        parts = _s("You ", (link, s.get("url")), f" last night: {s['long']}{than}.")
+    # Somebody's night is nothing a model hears of to word it.
+    return Fact("sleep", "sleep", SLEEP_WEIGHT[s["level"]], parts, [Group((link, s["long"]), link, s.get("url"))], day="past", section="sleep", local=True, alone=True)
+
+
 def facts(raw: dict[str, Any], *, asked: bool = False) -> list[Fact]:
     """Everything worth saying about this day, most important first. ``asked``:
     they want to hear it now, so the small hours are no reason to hold back."""
@@ -852,6 +876,9 @@ def facts(raw: dict[str, Any], *, asked: bool = False) -> list[Fact]:
     if raw.get("workout") and not d.sick and d.phase in ("morning", "afternoon") and clean(raw["workout"]["name"]):
         name = clean(raw["workout"]["name"])
         out.append(Fact("workout", "workout", 30, _s((name, raw["workout"].get("url")), " is planned for today."), [Group((name,), name, raw["workout"].get("url"))], local=True))
+    slept = _sleep_fact(d, asked)
+    if slept:
+        out.append(slept)
     if calm:
         # Two in the morning is no time for a list.
         out = [f for f in out if f.weight >= 80]
@@ -862,7 +889,7 @@ def facts(raw: dict[str, Any], *, asked: bool = False) -> list[Fact]:
         if about:
             at = out.index(day)
             out.insert(about[-1] + (at > about[-1]), out.pop(at))
-    if empty and not d.over and d.phase in ("morning", "afternoon") and len(out) <= 2:
+    if empty and not d.over and d.phase in ("morning", "afternoon") and len([f for f in out if f is not slept]) <= 2:
         nxt = _next_fact(d)
         # Not when the brief already says something about that day.
         if nxt and not any(f.day == nxt.day for f in out):

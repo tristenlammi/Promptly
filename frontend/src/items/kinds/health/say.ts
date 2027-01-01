@@ -3,7 +3,7 @@ import { addDays, daysBetween, parseDay } from "@/items/ui/format";
 import { look, type Look } from "./how";
 import type { OwnLine } from "./lines";
 import {
-  ageYears, dailySeries, displayDecimals, ewma, fmtHours, fmtMetric, fmtNumber, goalFor, metricDef, rateToDisplay, SCALE_WORDS, toDisplay, unitLabel,
+  ageYears, dailySeries, displayDecimals, ewma, fmtHours, fmtMetric, fmtNumber, fmtParts, goalFor, metricDef, rateToDisplay, SCALE_WORDS, toDisplay, typeable, unitLabel,
   type DayValue, type MetricDef,
 } from "./metrics";
 import type { HealthData, Reading } from "./types";
@@ -44,6 +44,25 @@ export function valueOf(data: HealthData, def: MetricDef, r: Reading): string {
   return fmtMetric(def, r.value, data.settings);
 }
 
+/** Measured while asleep: what it is, and the least its usual range is wide to each side (backend: nights.py). */
+export const NIGHTLY: Record<string, { least: number; what: string }> = {
+  hrv: { least: 4, what: "How much the time between two heartbeats varies while you sleep. It's very different from one person to the next, so only your own usual says something." },
+  breathing: { least: 0.5, what: "Breaths a minute while you sleep." },
+  skin: { least: 0.3, what: "How much warmer or cooler than usual you were while you slept." },
+};
+const SPAN = 30;
+const ENOUGH = 7;
+
+/** What's usual for them: the thirty days before ``day``, once there are seven of them. */
+export function usualOf(data: HealthData, mid: string, day: string): { mean: number; low: number; high: number } | null {
+  const def = metricDef(data, mid);
+  const v = dailySeries(rowsOf(data, mid), mid, def?.agg ?? "avg", addDays(day, -SPAN), addDays(day, -1)).map((p) => p.v);
+  if (v.length < ENOUGH) return null;
+  const m = mean(v);
+  const half = Math.max(NIGHTLY[mid]?.least ?? 0, 1.3 * Math.sqrt(mean(v.map((x) => (x - m) ** 2))));
+  return { mean: m, low: m - half, high: m + half };
+}
+
 /** What it's worth now: the usual where there's enough for one, else the last. */
 function shownValue(data: HealthData, def: MetricDef, l: Look, last: Reading): string {
   const s = data.settings;
@@ -56,7 +75,7 @@ function shownValue(data: HealthData, def: MetricDef, l: Look, last: Reading): s
 }
 
 /** Seldom written down: its last value, and since when it changed. */
-const seldom = (def: MetricDef) => def.dim === "length" || !!def.custom || def.id === "temperature" || def.id === "water" || def.id === "exercise" || def.id === "heart";
+const seldom = (def: MetricDef) => def.dim === "length" || !!def.custom || def.id === "temperature" || def.id === "water" || !typeable(def.id);
 
 const SHORT: Record<string, string> = { "has come down": "Lower than before", "has been on the low side": "On the low side", "is easing down": "Easing down" };
 
@@ -136,6 +155,11 @@ export function explain(data: HealthData, mid: string, today: string, line: OwnL
     say.push("For most adults at rest it's between 60 and 100, and lower if you're fit.");
   } else if (mid === "spo2") {
     say.push("95% or more is usual for most people. A finger or a watch can be a few points out.");
+  } else if (mid in NIGHTLY) {
+    const u = usualOf(data, mid, last.at.slice(0, 10));
+    const n = (v: number) => fmtParts(def, v, s).value;
+    if (u) say.push(mid === "skin" ? `Usually between ${n(u.low)} and ${n(u.high)}.` : `Usually ${n(u.low)} to ${n(u.high)}.`);
+    say.push(NIGHTLY[mid].what);
   } else if (mid === "glucose") {
     if (l.state === "ok") say.push(`On average ${fmtMetric(def, l.avg, s)} this past week. What's usual depends on when you last ate.`);
     const g = goalFor(data, mid);
@@ -269,6 +293,10 @@ export function chartOf(data: HealthData, mid: string, days: number, today: stri
   if (mid === "sleep") {
     out.band = sleepBand(data, today) ?? undefined;
     if (out.band) out.ticks = out.band.map((y) => ({ y, says: `${y} h` }));
+  }
+  if (mid in NIGHTLY) {
+    const u = usualOf(data, mid, addDays(today, 1));
+    if (u) out.band = [show(u.low), show(u.high)];
   }
   const goal = goalFor(data, mid);
   if (goal?.low != null && goal.high != null) out.band = [show(goal.low), show(goal.high)];

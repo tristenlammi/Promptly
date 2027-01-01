@@ -426,7 +426,7 @@ class UserPreferencesUpdate(BaseModel):
     # Talk phase 2: which parts "Read me my day" reads (``today/briefing.py``;
     # unset = all of them), and whether a car's or headset's Bluetooth button
     # may start Talk while the phone is locked (Android reads it; off).
-    briefing_sections: list[Literal["weather", "events", "tasks", "bills", "birthdays", "mail"]] | None = Field(default=None, max_length=6)
+    briefing_sections: list[Literal["weather", "sleep", "events", "tasks", "bills", "birthdays", "mail"]] | None = Field(default=None, max_length=7)
     talk_bluetooth_locked: bool | None = None
     # Preferred display currency (ISO 4217 code, e.g. ``"AUD"``). Surfaces in
     # the ambient personal-context block and takes precedence over whatever

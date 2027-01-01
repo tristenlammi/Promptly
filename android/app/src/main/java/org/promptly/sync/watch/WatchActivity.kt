@@ -37,6 +37,10 @@ data class Seen(
     val canBackground: Boolean = false,
     val canHistory: Boolean = false,
     val history: Boolean = false,
+    /** Whether this phone's Health Connect knows skin temperature. */
+    val canSkin: Boolean = true,
+    /** They were connected before there were more kinds, and haven't heard of those yet. */
+    val news: Boolean = false,
     val state: State = State.NEW,
     val fine: Long = 0,
     val refusals: Int = 0,
@@ -48,7 +52,9 @@ data class Seen(
     val linking: Boolean = false,
     val problem: String? = null,
 ) {
-    val lost: Set<Kind> get() = kinds.filterTo(LinkedHashSet()) { it.needs !in granted }
+    val lost: Set<Kind> get() = kinds.filterTo(LinkedHashSet()) { it.needs !in granted && (it != Kind.SKIN || canSkin) }
+    /** What can be chosen on this phone. */
+    val offered: List<Kind> get() = Kind.entries.filter { it != Kind.SKIN || canSkin }
     val background: Boolean get() = Kind.BACKGROUND in granted
 }
 
@@ -84,6 +90,7 @@ class WatchActivity : ComponentActivity() {
                         close = ::finish,
                         connect = ::connect,
                         flip = ::flip,
+                        more = ::more,
                         stop = { lifecycleScope.launch { Watch.stop(this@WatchActivity); refresh() } },
                         now = { Watch.now(this) },
                         history = { older = true; request(setOf(Kind.HISTORY)) },
@@ -144,6 +151,7 @@ class WatchActivity : ComponentActivity() {
                     there = there, server = (account?.server ?: link?.server)?.let { Uri.parse(it).host ?: it }, on = p.on && account != null,
                     kinds = p.kinds, granted = granted,
                     canBackground = client != null && HealthConnect.canBackground(client), canHistory = client != null && HealthConnect.canHistory(client),
+                    canSkin = client == null || HealthConnect.canSkin(client), news = p.on && !p.told && Kind.added.none { it in p.kinds },
                     history = p.history, state = p.state, fine = p.fine, refusals = p.refusals, last = last,
                     google = GOOGLE.firstNotNullOfOrNull { Watch.Names(app).of(it) }, busy = Watch.busy.value,
                 )
@@ -182,12 +190,24 @@ class WatchActivity : ComponentActivity() {
         if (on && kind.needs !in seen.granted) request(setOf(kind)) else if (on) Watch.now(this)
     }
 
+    /** What came with a newer app: wanted too, or not now. The switches stay either way. */
+    private fun more(yes: Boolean) {
+        Watch.Prefs(this).told = true
+        seen = seen.copy(news = false)
+        if (!yes) return
+        val new = Kind.added.filterTo(LinkedHashSet()) { it in seen.offered }
+        val now = seen.kinds + new
+        Watch.choose(this, now)
+        seen = seen.copy(kinds = now)
+        request(new)
+    }
+
     private fun request(kinds: Set<Kind>) {
         wanted = kinds
         val also = if (seen.canBackground) setOf(Kind.BACKGROUND) else emptySet()
         // Everything is allowed already (Stop doesn't take it away): nothing to ask.
-        if (kinds.all { it.needs in seen.granted }) return answered()
-        launch(Kind.permissions(kinds) + also)
+        if (kinds.all { it.needs in seen.granted || it !in seen.offered }) return answered()
+        launch(Kind.permissions(kinds.filter { it in seen.offered }) + also)
     }
 
     @JvmName("requestExtra")

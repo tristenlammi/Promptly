@@ -16,7 +16,9 @@ from pydantic import BaseModel, Field
 
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
+from . import detail as D
 from . import meds as M
+from . import nights as N
 from . import science as S
 from . import watch as W
 from .how import how, red_flags
@@ -1582,10 +1584,89 @@ def bmi_and_ranges(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
     return ActionOutcome(summary="", result=out)
 
 
+def _clock_of(minute: int | None) -> str | None:
+    return None if minute is None else f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+NOT_RECORDED = "No sleep was recorded for that night. It isn't known how they slept: don't call it a bad or a short night."
+
+
+def _told_night(data: dict, n: dict | None) -> dict[str, Any]:
+    if n is None:
+        return {"recorded": False, "note": NOT_RECORDED}
+    out: dict[str, Any] = {
+        "recorded": True, "woke_up_on": n["day"], "asleep_for": S.fmt_value(data, "sleep", n["h"]), "fell_asleep": (n["start"] or "")[:16] or None, "woke_up": n["end"][:16],
+        "in_words": " ".join(x for x in (n["say"], n["more"]) if x),
+    }
+    if not n["whole"]:
+        out["whole"] = False
+        out["note"] = "The recording looks cut short (the watch was off or its battery empty): don't call it a bad night."
+    else:
+        out["how_it_was"] = n["level"]
+    if n["phases"]:
+        out["minutes"] = {k: v for k, v in n["phases"].items()}
+    if n["usual"]:
+        out["usual"] = {"asleep_for": S.fmt_value(data, "sleep", n["usual"]["h"]), "minutes": {k: n["usual"][k] for k in N.STAGES if k in n["usual"]} or None}
+    if n["heart"]:
+        out["heart_rate"] = {"average": n["heart"]["avg"], "lowest": n["heart"]["low"]}
+    for b in n["beside"]:
+        out[b["metric"]] = {"value": S.fmt_value(data, b["metric"], b["value"]), "against_usual": {"usual": "in their usual range", "low": "under their usual range", "high": "over their usual range"}.get(b["where"] or "", "too few nights to say")}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+class DayArgs(BaseModel):
+    day: str | None = Field(default=None, description="YYYY-MM-DD; default today")
+
+
+class NightArgs(BaseModel):
+    day: str | None = Field(default=None, description="The day they woke up, YYYY-MM-DD; default today, so last night")
+
+
+def _which(ctx: ItemContext, day: str | None) -> date:
+    if not day:
+        return ctx.today
+    try:
+        return date.fromisoformat(day[:10])
+    except ValueError as e:
+        raise ActionError(f"{day!r} isn't a date (use YYYY-MM-DD).") from e
+
+
+async def night_details(ctx: ItemContext, data: dict, p: NightArgs) -> ActionOutcome:
+    day = _which(ctx, p.day)
+    got = await D.read(ctx.db, ctx.file_id, data, day) if ctx.file_id else None
+    return ActionOutcome(summary="", result=_told_night(data, N.night(data, day, got, ctx.now)))
+
+
+async def heart_rate_day(ctx: ItemContext, data: dict, p: DayArgs) -> ActionOutcome:
+    day = _which(ctx, p.day)
+    got = await D.read(ctx.db, ctx.file_id, data, day) if ctx.file_id else None
+    h = N.heart_day(data, day, got)
+    if h is None:
+        return ActionOutcome(summary="", result={"day": day.isoformat(), "recorded": False, "note": "No heart rate was recorded that day, so nothing is known about it."})
+    out = {
+        "day": day.isoformat(), "recorded": True, "in_words": h["say"] or None, "resting": h["resting"], "usual_resting": h["usual_resting"],
+        "lowest": h["low"], "lowest_at": _clock_of(h.get("low_at")), "highest": h["high"], "highest_at": _clock_of(h.get("high_at")), "highest_during": h.get("during"),
+        "newest": {"bpm": h["last"]["v"], "at": _clock_of(h["last"]["at"])} if h["last"] else None,
+        "minutes_in_each_zone": {z["id"]: z["minutes"] for z in h["zones"]} if h["zones"] else None,
+        "moved": [f"{m['what']} at {m['start'][11:16]}, {round(m['min'])} min" for m in h["moves"]] or None,
+    }
+    return ActionOutcome(summary="", result={k: v for k, v in out.items() if v is not None})
+
+
+def _stale(data: dict, today: date) -> dict[str, str]:
+    """What a watch used to send and hasn't for three days: since when."""
+    out = {}
+    for mid in ("sleep", "steps", "resting_hr", "heart"):
+        days = S.daily(data, mid, None, today.isoformat())
+        if days and (last := max(days)) < (today - timedelta(days=2)).isoformat():
+            out[mid] = f"nothing recorded since {last}"
+    return out
+
+
 def today_overview(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
     day = ctx.today.isoformat()
     numbers = {}
-    for mid in list(S.BUILTIN) + [c["id"] for c in data["custom_metrics"]]:
+    for mid in list(S.BUILTIN) + list(S.MEASURED) + [c["id"] for c in data["custom_metrics"]]:
         if mid == "bp":
             rows = [r for r in data["readings"] if r["metric"] == "bp" and r["at"][:10] == day]
             if rows:
@@ -1601,7 +1682,8 @@ def today_overview(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
             goals.append({"metric": g["metric"], "today": S.fmt_value(data, g["metric"], v), "target": S.fmt_value(data, g["metric"], g["target"]), "met": v >= g["target"]})
     out = {
         "how_they_are": how(data, ctx.now, country(ctx, data))["text"],
-        "day": day, "numbers": numbers, "daily_goals": goals, "meds": M.due_today(data, ctx.now),
+        "last_night": _told_night(data, N.night(data, ctx.today, None, ctx.now)),
+        "day": day, "numbers": numbers, "not_recorded_lately": _stale(data, ctx.today), "daily_goals": goals, "meds": M.due_today(data, ctx.now),
         "symptoms_today": [f"{s['name']} {s['severity']}/10" for s in data["symptoms"] if s["at"][:10] == day],
     }
     if data["settings"].get("cycle_tracking"):
@@ -1646,6 +1728,8 @@ ACTIONS = [
     ItemAction("adherence_report", "Medication adherence (taken/late/skipped/missed, %) and supply / refill status.", AdherenceReport, adherence_report, writes=False),
     ItemAction("doctor_visit_summary", "A structured summary of the last N days to take to a GP: meds + adherence, key readings, symptoms, labs, questions.", RangeArgs, doctor_visit_summary, writes=False),
     ItemAction("bmi_and_ranges", "BMI (WHO band + caveats), healthy weight range, waist ratios, BMR, the blood pressure line for them and reference ranges.", NoArgs, bmi_and_ranges, writes=False),
-    ItemAction("today_overview", "How they're going in one sentence, today's numbers, daily goals, medication doses due/taken, symptoms and cycle day.", NoArgs, today_overview, writes=False),
+    ItemAction("today_overview", "How they're going: one sentence, last night's sleep if it was recorded, today's numbers, what hasn't been recorded lately, daily goals, medication doses due/taken, symptoms and cycle day. Start here for 'how is my health'.", NoArgs, today_overview, writes=False),
+    ItemAction("night_details", "One night as a watch recorded it: how long and how good, the phases, times up, heart rate, variability, breathing and skin temperature, each against what's usual for them. Says so when nothing was recorded.", NightArgs, night_details, writes=False),
+    ItemAction("heart_rate_day", "One day's heart rate: resting, lowest, highest and when, during what, and the minutes in each zone. Says so when nothing was recorded.", DayArgs, heart_rate_day, writes=False),
     ItemAction("cycle_forecast", "The cycle estimate: cycle day, next period, fertile window, average lengths.", NoArgs, cycle_forecast, writes=False),
 ]

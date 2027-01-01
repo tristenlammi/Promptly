@@ -111,7 +111,7 @@ export const SECTIONS: SectionDef[] = [
       ] },
       { id: "chats", name: "Chats and Ask", second: "Its model, the web, and how it answers", words: "ai defaults", settings: [["default-model", "Model", "default ai"], ["tools", "It may do things", "tools actions"], ["web-search", "Search the web", "internet"], ["instructions", "How it should answer", "custom instructions system prompt"], ["saved-prompts", "Saved prompts", "templates snippets commands"]] },
       { id: "talk", name: "Talking with Promptly", second: "Its voice, and your day read to you", words: "voice speak read aloud", settings: [
-        ["tts-voice", "Voice", "read aloud speak sound"], ["tts-speed", "Speed", "faster slower"], ["talk-turns", "When it answers", "hands free tap turn"], ["talk-interrupt", "To stop it", "interrupt"], ["talk-captions", "Show the words", "captions subtitles"], ["briefing", "Read me my day", "morning briefing weather events bills birthdays"],
+        ["tts-voice", "Voice", "read aloud speak sound"], ["tts-speed", "Speed", "faster slower"], ["talk-turns", "When it answers", "hands free tap turn"], ["talk-interrupt", "To stop it", "interrupt"], ["talk-captions", "Show the words", "captions subtitles"], ["briefing", "Read me my day", "morning briefing weather sleep events bills birthdays"],
         ["talk-save", "Keep what you talked about", "save temporary"], ["talk-locked", "From a locked phone, by Bluetooth", "car headset button"],
       ] },
       { id: "calls", name: "Calls", second: "Microphone, speaker and camera", words: "voice video rooms", settings: [

@@ -280,6 +280,8 @@ export interface TodayHub {
     weight: string | null;
     weight_day: string | null;
     weight_unit: string;
+    /** Null when nothing recorded it: then the tile says nothing about it. */
+    night?: { h: string; say: string; phases: Record<"deep" | "rem" | "light" | "awake", number> | null; url: string } | null;
     appointments: { id: string; title: string; who: string; location: string; date: string; time: string }[];
   };
   nutrition?: {

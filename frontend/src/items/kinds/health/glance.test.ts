@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { addDays } from "@/items/ui/format";
 
-import { lastNight, phasesOf, sleepWords, spansOf, tileOf, week } from "./glance";
+import { lastNight, nightDays, nightOf, phasesOf, sleepWords, spansOf, tileOf, week } from "./glance";
 import type { HealthData, Reading, WatchDay } from "./types";
 
 const TODAY = "2026-12-30"; // a Wednesday
@@ -27,6 +27,14 @@ describe("the last night", () => {
     const n = lastNight(file({ watch: { [TODAY]: w } }), TODAY);
     expect(n?.h).toBe(7);
     expect(n?.main.id).toBe(`n${TODAY}`);
+  });
+  it("isn't the nap after lunch, and a night nobody recorded isn't there", () => {
+    const nap: WatchDay = { sleep: [{ id: "nap", start: `${TODAY}T15:10:00+11:00`, end: `${TODAY}T16:00:00+11:00`, h: 0.8, src: "w" }] };
+    const d = file({ watch: { [TODAY]: nap, "2026-12-27": night("2026-12-27", "23:00", "06:00", 7) } });
+    expect(lastNight(d, TODAY)).toBeNull();
+    expect(nightDays(d, TODAY)).toEqual(["2026-12-27"]);
+    expect(nightOf(d, "2026-12-27", TODAY)?.name).toBe("Sunday 27 December");
+    expect(nightOf(d, "2026-12-28", TODAY)).toBeNull();
   });
   it("names only the parts it has", () => {
     expect(phasesOf(at("sleep", TODAY, { deep: 60, rem: 0, light: 200, awake: 12 })).map((p) => p.id)).toEqual(["deep", "light", "awake"]);
@@ -67,6 +75,13 @@ describe("a tile", () => {
     expect(on(TODAY, 4210)).toMatchObject({ value: (4210).toLocaleString(), second: `${(3790).toLocaleString()} to go` });
     expect(on(TODAY, 8100)?.second).toBe("Goal reached");
     expect(on("2026-12-29", 4210)?.second).toBe("Yesterday");
+  });
+  it("puts what was measured asleep next to their own usual, once there is one", () => {
+    const d = (n: number, v: number) => file({ watch: nights(n, (_d, i) => ({ hrv: { v: i ? 46 + (i % 3) * 3 : v, src: "w" }, skin: { v: i ? 0.1 : -0.9, src: "w" } })) });
+    expect(tileOf(d(5, 20), "hrv", TODAY, LINE)).toMatchObject({ value: "20 ms", second: "Today" });
+    expect(tileOf(d(20, 49), "hrv", TODAY, LINE)?.second).toBe("In your usual range");
+    expect(tileOf(d(20, 30), "hrv", TODAY, LINE)?.second).toBe("Lower than your usual");
+    expect(tileOf(d(20, 30), "skin", TODAY, LINE)).toMatchObject({ value: "−0.9 °C", second: "Cooler than your usual" });
   });
   it("compares a weight with the last one, by its day", () => {
     const d = (day: string, v: number) => tileOf(file({ readings: [at("weight", day, { value: v }), at("weight", TODAY, { value: 82.4 })] }), "weight", TODAY, LINE)?.second;

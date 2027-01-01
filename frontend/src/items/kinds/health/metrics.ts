@@ -5,6 +5,7 @@ import {
   Dumbbell,
   Footprints,
   Gauge,
+  Heart,
   HeartPulse,
   Moon,
   Ruler,
@@ -12,6 +13,7 @@ import {
   Smile,
   Sparkles,
   Thermometer,
+  ThermometerSun,
   Wind,
   Zap,
   type LucideIcon,
@@ -30,7 +32,7 @@ import type { CustomMetric, Goal, HealthData, PeriodDay, Reading, Settings } fro
  * recognised reference bands (AHA blood pressure, WHO BMI, ADA glucose).
  */
 
-export type Dim = "weight" | "length" | "glucose" | "temp" | "water" | "none";
+export type Dim = "weight" | "length" | "glucose" | "temp" | "tempdiff" | "water" | "none";
 export type Agg = "avg" | "sum" | "last" | "max" | "min";
 
 export interface MetricDef {
@@ -72,7 +74,7 @@ export const BUILTIN: MetricDef[] = [
   B("mood", "Mood", "/5", "none", "avg", 1, 1, 5, true, false, Smile, "scale"),
   B("energy", "Energy", "/5", "none", "avg", 1, 1, 5, true, false, Zap, "scale"),
   B("steps", "Steps", "steps", "none", "max", 0, 0, 200_000, true, false, Footprints),
-  B("resting_hr", "Resting heart rate", "bpm", "none", "avg", 0, 20, 250, false, true, Activity),
+  B("resting_hr", "Resting heart rate", "bpm", "none", "avg", 0, 20, 250, false, true, Heart),
   B("glucose", "Blood glucose", "mmol/L", "glucose", "avg", 1, 0.5, 50, null, false, Droplet),
   B("body_fat", "Body fat", "%", "none", "avg", 1, 2, 75, null, true, Gauge),
   B("spo2", "Blood oxygen", "%", "none", "avg", 0, 50, 100, true, false, Wind),
@@ -88,7 +90,14 @@ export const BUILTIN: MetricDef[] = [
 export const MEASURED: MetricDef[] = [
   B("exercise", "Exercise", "min", "none", "sum", 0, 0, 1440, true, false, Dumbbell),
   B("heart", "Heart rate", "bpm", "none", "avg", 0, 20, 260, null, false, HeartPulse),
+  B("hrv", "Heart rate variability", "ms", "none", "avg", 0, 1, 400, true, true, Activity),
+  B("breathing", "Breathing rate", "a minute", "none", "avg", 1, 3, 60, null, false, Wind),
+  // Against what's usual for them, as the watch has it: "+0.2 °C".
+  B("skin", "Skin temperature", "°C", "tempdiff", "avg", 1, -15, 15, null, false, ThermometerSun),
 ];
+const ONLY_MEASURED = new Set(MEASURED.map((m) => m.id));
+/** Can a person write it down themselves? */
+export const typeable = (id: string) => !ONLY_MEASURED.has(id);
 
 export const BUILTIN_BY_ID: Record<string, MetricDef> = Object.fromEntries([...BUILTIN, ...MEASURED].map((m) => [m.id, m]));
 
@@ -132,6 +141,7 @@ export function toDisplay(v: number, dim: Dim, s: Settings): number {
   if (dim === "length" && s.length_unit === "in") return v / CM_PER_IN;
   if (dim === "glucose" && s.glucose_unit === "mgdl") return v * MGDL_PER_MMOL;
   if (dim === "temp" && s.temp_unit === "f") return (v * 9) / 5 + 32;
+  if (dim === "tempdiff" && s.temp_unit === "f") return v * 1.8;
   if (dim === "water" && s.water_unit === "oz") return v / ML_PER_OZ;
   return v;
 }
@@ -141,6 +151,7 @@ export function fromDisplay(v: number, dim: Dim, s: Settings): number {
   if (dim === "length" && s.length_unit === "in") return v * CM_PER_IN;
   if (dim === "glucose" && s.glucose_unit === "mgdl") return v / MGDL_PER_MMOL;
   if (dim === "temp" && s.temp_unit === "f") return ((v - 32) * 5) / 9;
+  if (dim === "tempdiff" && s.temp_unit === "f") return v / 1.8;
   if (dim === "water" && s.water_unit === "oz") return v * ML_PER_OZ;
   return v;
 }
@@ -159,6 +170,7 @@ export function unitLabel(def: MetricDef, s: Settings): string {
     case "glucose":
       return s.glucose_unit === "mgdl" ? "mg/dL" : "mmol/L";
     case "temp":
+    case "tempdiff":
       return s.temp_unit === "f" ? "°F" : "°C";
     case "water":
       return s.water_unit === "oz" ? "oz" : "ml";
@@ -207,6 +219,10 @@ export function fmtParts(def: MetricDef, v: number | null | undefined, s: Settin
   if (def.dim === "glucose") {
     const g = glucoseShown(v, s.glucose_unit);
     return { value: fmtNumber(g, s.glucose_unit === "mgdl" ? 0 : 1), unit };
+  }
+  if (def.dim === "tempdiff") {
+    const by = Math.round(toDisplay(v, def.dim, s) * 10) / 10;
+    return { value: `${by > 0 ? "+" : by < 0 ? "−" : ""}${Math.abs(by).toFixed(1)}`, unit };
   }
   return { value: fmtNumber(toDisplay(v, def.dim, s), displayDecimals(def, s)), unit: unit === "/5" ? "/ 5" : unit };
 }

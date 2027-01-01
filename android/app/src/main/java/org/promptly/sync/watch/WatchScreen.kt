@@ -53,7 +53,7 @@ import java.time.format.DateTimeFormatter
 
 /** What the screen's buttons do. */
 class Does(
-    val close: () -> Unit, val connect: () -> Unit, val flip: (Kind, Boolean) -> Unit, val stop: () -> Unit, val now: () -> Unit, val history: () -> Unit,
+    val close: () -> Unit, val connect: () -> Unit, val flip: (Kind, Boolean) -> Unit, val more: (Boolean) -> Unit, val stop: () -> Unit, val now: () -> Unit, val history: () -> Unit,
     val background: () -> Unit, val android: () -> Unit, val google: () -> Unit, val store: () -> Unit, val health: () -> Unit, val devices: () -> Unit, val privacy: () -> Unit,
 )
 
@@ -136,11 +136,12 @@ fun WatchScreen(s: Seen, d: Does) {
                     }
                 }
                 if (note == null && s.on && !s.busy && s.fine > 0 && s.last.isEmpty()) NothingYet(s, d)
+                else if (note == null && s.news) More(s, d)
                 if (ready) {
                     val twentyFour = is24(androidx.compose.ui.platform.LocalContext.current)
                     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Column(Modifier.padding(vertical = 4.dp)) {
-                            for ((i, k) in Kind.entries.withIndex()) {
+                            for ((i, k) in s.offered.withIndex()) {
                                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = look.line)
                                 val on = k in s.kinds
                                 val last = s.last[k]
@@ -185,6 +186,19 @@ fun WatchScreen(s: Seen, d: Does) {
         confirmButton = { TextButton({ stopping = false; d.stop() }) { Words("Stop", Type.strong, color = look.danger) } },
         dismissButton = { TextButton({ stopping = false }) { Words("Cancel", Type.strong) } },
     )
+}
+
+/** Connected with an older app: there is more now, and Android has to ask for it. */
+@Composable
+private fun More(s: Seen, d: Does) = Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+    Column(Modifier.padding(20.dp)) {
+        Words("More about your nights", Type.head)
+        Words(if (s.canSkin) "Heart rate variability, breathing and skin temperature, if your watch measures them." else "Heart rate variability and breathing, if your watch measures them.", Type.body, Modifier.padding(top = 4.dp), look.muted)
+        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
+            Act("Add them", kind = MAIN) { d.more(true) }
+            Act("Not now") { d.more(false) }
+        }
+    }
 }
 
 /** Connected, and Health Connect is empty: usually the watch's own app doesn't share yet. */

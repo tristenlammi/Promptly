@@ -60,6 +60,10 @@ MEASURED: dict[str, Metric] = {
     for m in [
         Metric("exercise", "Exercise", "min", "none", "sum", 0, 0, 1440, True),
         Metric("heart", "Heart rate", "bpm", "none", "avg", 0, 20, 260),
+        Metric("hrv", "Heart rate variability", "ms", "none", "avg", 0, 1, 400, True, True),
+        Metric("breathing", "Breathing rate", "a minute", "none", "avg", 1, 3, 60),
+        # Against what's usual for them, as the watch has it: "+0.2 °C".
+        Metric("skin", "Skin temperature", "°C", "none", "avg", 1, -15, 15),
     ]
 }
 
@@ -79,6 +83,7 @@ ALIASES = {
     "blood_glucose": "glucose", "sugar": "glucose", "blood_sugar": "glucose", "bg": "glucose",
     "temp": "temperature", "oxygen": "spo2", "sp02": "spo2", "o2": "spo2",
     "hips": "hip", "waist_circumference": "waist", "thighs": "thigh", "arms": "arm", "bicep": "arm",
+    "variability": "hrv", "heart_rate_variability": "hrv", "respiratory_rate": "breathing", "breathing_rate": "breathing", "skin_temperature": "skin",
     "step": "steps", "systolic": "bp_sys", "diastolic": "bp_dia", "symptom": "symptoms",
 }
 
@@ -240,6 +245,10 @@ def fmt_value(data: dict, mid: str, value: float | None) -> str:
         dec = 0 if display_unit(s, "glucose") == "mgdl" else 1
     if info["dim"] == "water" and display_unit(s, "water") == "oz":
         dec = 0
+    if mid == "skin":
+        f = s.get("temp_unit") == "f"
+        v = round(v * 1.8 if f else v, 1)
+        return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):.1f} {'°F' if f else '°C'}"
     txt = f"{v:,.{dec}f}" if dec else f"{round(v):,}"
     if mid == "sleep":
         h = int(value)

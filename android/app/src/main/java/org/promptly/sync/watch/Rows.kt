@@ -6,14 +6,18 @@ import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -46,14 +50,22 @@ data class DayRow(val day: LocalDate, val metric: String, val value: Double?, va
     val sig: String get() = "$value|$low|$high"
 }
 
+/** What was measured through one day, as `watch.DetailIn` takes it: each minute's average heart rate, or each hour's steps. 0 where there is nothing. */
+data class DetailRow(val day: LocalDate, val metric: String, val values: List<Int>, val from: From) {
+    fun json(): JSONObject = JSONObject().put("day", day.toString()).put("metric", metric).put("values", JSONArray(values)).put("source", from.json())
+}
+
 /** One thing with a time of its own, as `watch.RecordIn` takes it. */
 data class RecordRow(val id: String, val kind: Kind, val start: OffsetDateTime, val end: OffsetDateTime?, val from: From, val changed: Instant, val more: Map<String, Any>) {
     fun json(): JSONObject = JSONObject().put("id", id).put("type", kind.key).put("start", said(start))
-        .also { o -> end?.let { o.put("end", said(it)) }; for ((k, v) in more) o.put(k, v) }
+        .also { o -> end?.let { o.put("end", said(it)) }; for ((k, v) in more) o.put(k, if (v is List<*>) JSONArray(v.map { if (it is Phase) JSONArray(listOf(it.what, it.seconds)) else it }) else v) }
         .put("source", from.json()).put("changed", stamp(changed))
 
     val sig: String get() = "${said(start)}|${end?.let(::said)}|${changed.epochSecond}|$more|$from"
 }
+
+/** One phase of a night, and how long it went on. */
+data class Phase(val what: String, val seconds: Long)
 
 private fun said(t: OffsetDateTime): String = t.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 private fun stamp(t: Instant): String = said(t.atOffset(ZoneOffset.UTC))
@@ -83,6 +95,9 @@ class Rows(
         is HeartRateRecord -> local(r.startTime, r.startZoneOffset) to local(r.endTime, r.endZoneOffset)
         is RestingHeartRateRecord -> local(r.time, r.zoneOffset).let { it to it }
         is OxygenSaturationRecord -> local(r.time, r.zoneOffset).let { it to it }
+        is HeartRateVariabilityRmssdRecord -> local(r.time, r.zoneOffset).let { it to it }
+        is RespiratoryRateRecord -> local(r.time, r.zoneOffset).let { it to it }
+        is SkinTemperatureRecord -> local(r.startTime, r.startZoneOffset) to local(r.endTime, r.endZoneOffset)
         is WeightRecord -> local(r.time, r.zoneOffset).let { it to it }
         is BodyFatRecord -> local(r.time, r.zoneOffset).let { it to it }
         is BloodPressureRecord -> local(r.time, r.zoneOffset).let { it to it }
@@ -91,7 +106,12 @@ class Rows(
         else -> null
     }
 
-    fun day(r: Record): Pair<LocalDate, LocalDate>? = time(r)?.let { (a, b) -> a.toLocalDate() to b.toLocalDate() }
+    fun day(r: Record): Pair<LocalDate, LocalDate>? = time(r)?.let { (a, b) ->
+        if (r is HeartRateVariabilityRmssdRecord || r is RespiratoryRateRecord || r is SkinTemperatureRecord) waking(b).let { it to it } else a.toLocalDate() to b.toLocalDate()
+    }
+
+    /** The day somebody wakes up on: from six in the evening, that is the next one. */
+    private fun waking(t: OffsetDateTime): LocalDate = t.plusHours(24L - EVENING).toLocalDate()
 
     fun from(m: Metadata): From {
         val origin = m.dataOrigin.packageName
@@ -151,7 +171,7 @@ class Rows(
         fun long(more: Map<String, Any>) = RecordRow(m.id, kind, start, end, from(m), m.lastModifiedTime, more)
         fun at(more: Map<String, Any>) = RecordRow(m.id, kind, start, null, from(m), m.lastModifiedTime, more)
         return when (r) {
-            is SleepSessionRecord -> long(phases(r))
+            is SleepSessionRecord -> long(phases(r).let { p -> if (p.keys.any { it != "awake" }) p + ("stages" to through(r)) else p })
             is ExerciseSessionRecord -> long(
                 buildMap {
                     put("what", what(r))
@@ -199,6 +219,36 @@ class Rows(
         return listOf("deep", "rem", "light", "awake").mapNotNull { k -> time[k]?.let { Math.round(it.seconds / 60.0).toInt() }?.takeIf { it > 0 }?.let { k to it } }.toMap()
     }
 
+    /** The same phases, one after the other, from falling in bed to getting up. Empty when the watch knows none. */
+    private fun through(r: SleepSessionRecord): List<Phase> {
+        val out = ArrayList<Phase>()
+        fun add(what: String, from: Instant, to: Instant) {
+            val s = Duration.between(from, to).seconds
+            if (s <= 0) return
+            val last = out.lastOrNull()
+            if (last?.what == what) out[out.size - 1] = Phase(what, last.seconds + s) else out += Phase(what, s)
+        }
+        var at = r.startTime
+        for (s in r.stages.sortedBy { it.startTime }) {
+            val from = maxOf(s.startTime, at)
+            if (s.endTime <= from) continue
+            add("gap", at, from)
+            add(
+                when (s.stage) {
+                    SleepSessionRecord.STAGE_TYPE_DEEP -> "deep"
+                    SleepSessionRecord.STAGE_TYPE_REM -> "rem"
+                    SleepSessionRecord.STAGE_TYPE_LIGHT, SleepSessionRecord.STAGE_TYPE_SLEEPING -> "light"
+                    SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "awake"
+                    else -> "gap"
+                },
+                from, minOf(s.endTime, r.endTime),
+            )
+            at = s.endTime
+        }
+        add("gap", at, r.endTime)
+        return out
+    }
+
     // ---- A day's numbers
 
     /** Blood oxygen has no totals of its own in Health Connect: the day's average, lowest and highest are made here. */
@@ -209,7 +259,49 @@ class Rows(
             Total(day, round(v.average(), 1), v.min(), v.max(), v.size.toDouble()) to who
         }
 
+    /** What is measured while asleep: one number for each night. */
+    fun nightly(all: List<Record>): List<Pair<Total, From>> =
+        all.mapNotNull { r ->
+            val v = when (r) {
+                is HeartRateVariabilityRmssdRecord -> r.heartRateVariabilityMillis
+                is RespiratoryRateRecord -> r.rate
+                // How far from their own usual; without that there is nothing to compare.
+                is SkinTemperatureRecord -> r.deltas.takeIf { it.isNotEmpty() }?.map { it.delta.inCelsius }?.average()
+                else -> null
+            } ?: return@mapNotNull null
+            Triple(day(r)!!.second, v, r)
+        }.groupBy { it.first }.toSortedMap().map { (day, rs) ->
+            val v = rs.map { it.second }
+            val who = rs.groupingBy { from(it.third.metadata) }.eachCount().maxBy { it.value }.key
+            val more = v.size > 1
+            Total(day, round(v.average(), 2), if (more) round(v.min(), 2).takeIf { it >= 0 } else null, if (more) round(v.max(), 2).takeIf { it >= 0 } else null, v.size.toDouble()) to who
+        }
+
+    /** Each minute's average of one day, on the clock of where it was measured. */
+    fun minutes(day: LocalDate, all: List<HeartRateRecord>): List<Int> {
+        val sum = LongArray(1440)
+        val n = IntArray(1440)
+        for (r in all) for (s in r.samples) {
+            val t = local(s.time, r.startZoneOffset)
+            if (t.toLocalDate() != day) continue
+            val m = t.hour * 60 + t.minute
+            sum[m] += s.beatsPerMinute
+            n[m]++
+        }
+        return (0 until 1440).map { if (n[it] == 0) 0 else Math.round(sum[it].toDouble() / n[it]).toInt() }.dropLastWhile { it == 0 }
+    }
+
+    /** Each hour's steps of one day, on this phone's clock. */
+    fun hours(day: LocalDate, all: List<Pair<Instant, Long>>): List<Int> {
+        val out = LongArray(24)
+        for ((at, n) in all) at.atZone(zone).let { if (it.toLocalDate() == day) out[it.hour] += n }
+        return out.map { it.toInt() }.dropLastWhile { it == 0 }
+    }
+
     companion object {
+        /** From this hour on, what is measured in bed belongs to the night that is coming. */
+        const val EVENING = 18
+
         fun round(v: Double, digits: Int): Double = Math.pow(10.0, digits.toDouble()).let { Math.round(v * it) / it }
 
         /** Who a day's total is from: whoever measured most of it, of [each] app's own. A watch goes before the rest at the same count. */

@@ -7,7 +7,7 @@ import { List, ListRow } from "@/components/shared/ListRow";
 
 import { insertReading, tell, type Item } from "./edit";
 import { Entry } from "./Entry";
-import { metricDef } from "./metrics";
+import { metricDef, typeable } from "./metrics";
 import { ago, phases, valueOf } from "./say";
 import type { HealthData, Reading } from "./types";
 import { fromWhere, measured, rowsOf, takeOut } from "./watch";
@@ -53,7 +53,7 @@ export function EntriesSheet({ item, metric, onClose, onEdit, onLog }: { item: I
   const [n, setN] = useState(PAGE);
   const def = metric ? metricDef(data, metric) : null;
   const rows = useMemo(() => (metric ? [...rowsOf(data, metric)].reverse() : []), [data, metric]);
-  const typed = !!metric && !["exercise", "heart"].includes(metric);
+  const typed = !!metric && typeable(metric);
   return (
     <Dialog
       open={!!metric}
@@ -97,7 +97,7 @@ export function EntriesSheet({ item, metric, onClose, onEdit, onLog }: { item: I
 /** Change or remove one entry. What a watch sent can go too; it isn't sent again. */
 export function EditEntry({ item, reading, onClose }: { item: Item; reading: Reading | null; onClose: () => void }) {
   const def = reading ? metricDef(item.data, reading.metric) : null;
-  const typed = !!reading && !["exercise", "heart"].includes(reading.metric);
+  const typed = !!reading && typeable(reading.metric);
   return (
     <Dialog
       open={!!reading}

@@ -31,7 +31,7 @@ export type WebSearchMode = "off" | "auto" | "always";
 export type ReasoningEffort = "off" | "low" | "medium" | "high";
 
 /** What "Read me my day" can read (Talk phase 2). */
-export type BriefingSection = "weather" | "events" | "tasks" | "bills" | "birthdays" | "mail";
+export type BriefingSection = "weather" | "sleep" | "events" | "tasks" | "bills" | "birthdays" | "mail";
 
 export interface UserSettings {
   /** Initial state of the per-chat Tools toggle. Defaults to ON. */

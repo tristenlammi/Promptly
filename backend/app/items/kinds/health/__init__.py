@@ -11,10 +11,13 @@ from app.items.spec import ItemContext, ItemSpec
 
 from .actions import ACTIONS, country
 from .archive import archive
+from .detail import move as _move_detail
 from .how import how as _how
 from .models import HealthData
+from .nights import night
 from .reminders import reminders
 from .routes import router
+from .science import MEASURED, fmt_value
 from .text import to_text
 
 _US_HINTS = ("united states", "usa", "u.s.", "america")
@@ -34,10 +37,26 @@ def template(ctx: ItemContext) -> dict:
     return data
 
 
+def _watch_lines(data: dict, ctx: ItemContext) -> list[str]:
+    """Only for who has something that measures: last night, and what it knows of today."""
+    if not data.get("sources") or not data.get("watch"):
+        return []
+    n = night(data, ctx.today, None, ctx.now)
+    if n is None:
+        out = ["Last night: no sleep was recorded. That means not known, never a bad night."]
+    else:
+        out = [f"Last night (recorded): {fmt_value(data, 'sleep', n['h'])}. {n['say']}"]
+    w = data["watch"].get(ctx.today.isoformat()) or {}
+    there = [f"{k} {fmt_value(data, k, w[k]['v'])}" for k in ("steps", "resting_hr", *MEASURED) if w.get(k)]
+    out.append(f"Measured today so far: {', '.join(there)}" if there else "Measured today so far: nothing has come in.")
+    return out
+
+
 def ai_context(data: dict, ctx: ItemContext) -> str:
     """What nearly every question here needs: how they're going, and the ids of
     what they'd want changed. Everything else the assistant looks up."""
     out = [f"How they're going, as the page says it: {_how(data, ctx.now, country(ctx, data))['text']}"]
+    out += _watch_lines(data, ctx)
     meds = [f"{m['name']} ({m['id']})" for m in data.get("medications", []) if m.get("active", True)][:40]
     if meds:
         out.append("Medicine ids: " + ", ".join(meds))
@@ -67,13 +86,16 @@ Blood results, a lab report or a vaccination record means log it, without asking
 - Look it up before you say it: metric_summary for a trend, lab_history for one test over the years, compare_periods for "what changed since…" (a medicine, a visit), correlate for "does X go with Y" (lag 1 for the next day), adherence_report for medicines, doctor_visit_summary for a visit. Never do sums over raw data.
 - One reading says little. Don't call a single reading high, low, a stage or a category; only an average of several days, against the line the tool names (their own doctor's target when they have one).
 - A result: say where it is in that lab's own range and how it moved in the same unit. Never compare different units. What it means for them is a question for their doctor: offer to keep it for the next visit (add_doctor_question).
+- Emergency help and "see your doctor" belong in an answer about a red flag or a number that needs it, not at the end of every answer. Someone who asks how they slept gets how they slept, in two or three sentences: what it was, against their own usual, and one useful thing if there is one.
+- "How am I going?", "how is my health?": start with today_overview. Last night, or any one night: night_details. Heart rate on one day: heart_rate_day.
+- Speak only about what was recorded. No sleep for a night, no heart rate for a day, a watch that wasn't worn: you don't know, so say it wasn't recorded if they ask about it, and never call it bad, short or zero. `whole: false` means the recording looks cut short: say that, not that they slept badly.
 - Say what changed, never what caused it. Under 7 days of numbers: say it's too early.
 - Weight moves 0.5 to 2 kg from day to day by itself: speak about the trend.
 - Interactions and side effects: general information only, say so, and "ask your pharmacist". A web search never has personal details in it.
 
 ## Writing down
 - Everything said in one message in one call. Their own units unless they give one. "This morning" is about 08:00, "last night" for sleep is the evening before; say what you assumed. Severity is 1 to 10: ask if it matters, else 5. Never invent a reading, a dose or a result.
-- Water is in Macros for who has it. Exercise and heart rate come from a watch only.
+- Water is in Macros for who has it. Exercise, heart rate, variability, breathing and skin temperature come from a watch only.
 - "Took my morning meds" → log_dose with med "all". A dose limit warning: pass it on and point to the label or pharmacist.
 - A plan change keeps the past (edit_medication, effective_from). A taper only exactly as their prescriber gave it. Stopping keeps the history; delete only when they ask to erase it.
 
@@ -97,6 +119,7 @@ SPEC = ItemSpec(
     ai_brief=AI_BRIEF.strip(),
     ai_suggestions=[
         "How have I been going this month?",
+        "How did I sleep last night?",
         "What changed since my last visit to the doctor?",
         "Do short nights come before my headaches?",
         "Which of my results were outside the range?",
@@ -111,6 +134,7 @@ SPEC = ItemSpec(
     reminders=reminders,
     reminder_tabs={"refill:": "medicines", "appt:": "visits", "vax:": "vaccinations"},
     archive=archive,
+    after_archive=_move_detail,
     replaces="Instead of Happy Scale, Medisafe or Bearable",
     highlights=[
         "One sentence that says how you're going",

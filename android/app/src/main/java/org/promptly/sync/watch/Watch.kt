@@ -93,6 +93,11 @@ object Watch {
             get() = p.getStringSet("kinds", null)?.let(Kind::of) ?: Kind.usual
             set(v) = p.edit().putStringSet("kinds", v.mapTo(HashSet()) { it.key }).apply()
 
+        /** They have seen that there are kinds an older app didn't know ([Kind.added]). */
+        var told: Boolean
+            get() = p.getBoolean("told", false)
+            set(v) = p.edit().putBoolean("told", v).apply()
+
         /** They asked for what is older than a month. */
         var history: Boolean
             get() = p.getBoolean("history", false)

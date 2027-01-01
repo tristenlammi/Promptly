@@ -1,6 +1,7 @@
 package org.promptly.sync.watch
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import kotlinx.coroutines.CancellationException
@@ -37,7 +38,8 @@ class Went(val saved: Int, val again: Boolean = false, val lost: Set<Kind> = emp
  * - Health Connect forgets a token after 30 days. Then the period is read again, and what was
  *   sent and isn't there any more is taken back.
  *
- * Beats and single steps stay on the phone: of those a day's own numbers go.
+ * Of beats and steps a day's own numbers go, and for the last month how the day went: each
+ * minute's average heart rate and each hour's steps ([DetailRow]). Single beats stay here.
  */
 class Engine(
     private val health: Reading,
@@ -55,6 +57,7 @@ class Engine(
     /** What one part of a run brings, and what to remember when the server has it. */
     private class Found {
         val days = ArrayList<DayRow>()
+        val details = ArrayList<DetailRow>()
         val records = LinkedHashMap<String, RecordRow>()
         val deleted = LinkedHashSet<String>()
         val kept = LinkedHashMap<String, String?>()
@@ -176,7 +179,8 @@ class Engine(
             // changing it changes totals without changing a record.
             val whole = read != today
             val a = minOf(from ?: LocalDate.MAX, if (whole) today.minusDays(REACH) else LocalDate.MAX)
-            val b = maxOf(to ?: LocalDate.MIN, if (whole) today else LocalDate.MIN)
+            // Tonight's belongs to tomorrow, and goes then.
+            val b = minOf(maxOf(to ?: LocalDate.MIN, if (whole) today else LocalDate.MIN), today)
             val since = maxOf(a, floor(granted))
             if (since <= b) days(f, k, since, b, granted, takeBack = true)
         } else {
@@ -228,8 +232,13 @@ class Engine(
     private suspend fun days(f: Found, k: Kind, from: LocalDate, to: LocalDate, granted: Set<String>, takeBack: Boolean) {
         val metric = k.day!!
         val sent = book.days(metric, from, to)
+        // Which app measured a day, by its package name.
+        val app = HashMap<LocalDate, String>()
         val totals: List<Pair<Total, From>> = if (k == Kind.OXYGEN) {
             rows.oxygen(health.records(OxygenSaturationRecord::class, from.atStartOfDay(zone).toInstant(), to.plusDays(1).atStartOfDay(zone).toInstant()))
+        } else if (k.nightly) {
+            // From the evening before, and a little more: a record begins before it ends.
+            rows.nightly(health.records(k.type, from.minusDays(1).atStartOfDay(zone).toInstant(), to.plusDays(1).atStartOfDay(zone).toInstant()))
         } else {
             val all = health.totals(k, from, to)
             val origins = all.flatMapTo(LinkedHashSet()) { it.origins }
@@ -240,6 +249,7 @@ class Engine(
             val each = if (origins.size < 2) emptyMap() else origins.associateWith { o -> health.totals(k, from, to, o).associateBy { it.day } }
             all.map { t ->
                 val who = if (each.isEmpty()) t.origins.firstOrNull() else Rows.most(each.mapNotNull { (o, d) -> d[t.day]?.let { o to it.n } }.toMap(), rows::from) ?: t.origins.firstOrNull()
+                who?.let { app[t.day] = it }
                 t to (who?.let(rows::from) ?: From(phone, From.PHONE))
             }
         }
@@ -253,9 +263,31 @@ class Engine(
             val by = if (had == null || had.from == who || metric == "steps" && t.value > (had.steps ?: 0.0)) who else had.from
             val row = DayRow(t.day, metric, t.value, t.low, t.high, by, at)
             newest(f, k, minOf(now(), t.day.plusDays(1).atStartOfDay(zone).toInstant().minusSeconds(1)), by)
-            if (had == null || had.sig != row.sig || had.from != by) f.days += row
+            if (had == null || had.sig != row.sig || had.from != by) {
+                f.days += row
+                if (t.day >= today.minusDays(REACH)) through(k, t.day, app[t.day], by)?.let { f.details += it }
+            }
         }
         if (takeBack) for ((day, had) in sent) if (day !in there && day >= sure(from, granted)) f.days += DayRow(day, metric, null, from = had.from, changed = at)
+    }
+
+    /** How that day went. The day's own number is worth sending without it. */
+    private suspend fun through(k: Kind, day: LocalDate, app: String?, by: From): DetailRow? {
+        val a = day.atStartOfDay(zone).toInstant()
+        val b = day.plusDays(1).atStartOfDay(zone).toInstant()
+        val values = try {
+            when (k) {
+                // A record holds many beats, and may have begun before midnight; abroad, midnight was at another time.
+                Kind.HEART -> rows.minutes(day, health.records(HeartRateRecord::class, a.minus(AHEAD), b.plus(AHEAD), app))
+                Kind.STEPS -> rows.hours(day, health.hours(a, b))
+                else -> return null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            return null
+        }
+        return if (values.isEmpty()) null else DetailRow(day, k.day!!, values, by)
     }
 
     /** What the server compares two sendings of the same day by: never earlier than last time, also after the phone's clock was set back. */
@@ -299,7 +331,7 @@ class Engine(
         var saved = 0
         var removed = 0
         var mark: String? = null
-        for (part in parts(days, records, deleted)) {
+        for (part in parts(days, records, deleted, found.flatMap { it.details })) {
             val a = whole(part)
             saved += a.saved
             removed += a.removed
@@ -326,14 +358,15 @@ class Engine(
         Answer(one.saved + two.saved, one.removed + two.removed, two.mark)
     }
 
-    class Part(val days: List<DayRow>, val records: List<RecordRow>, val deleted: List<String>) {
-        val size get() = days.size + records.size + deleted.size
+    class Part(val days: List<DayRow>, val records: List<RecordRow>, val deleted: List<String>, val details: List<DetailRow> = emptyList()) {
+        val size get() = days.size + records.size + deleted.size + details.size
 
         fun json(): JSONObject = JSONObject()
             .put("days", JSONArray(days.map { it.json() })).put("records", JSONArray(records.map { it.json() })).put("deleted", JSONArray(deleted))
+            .also { if (details.isNotEmpty()) it.put("details", JSONArray(details.map { d -> d.json() })) }
 
         fun halves(): Pair<Part, Part> {
-            val list: List<Any> = days + records + deleted
+            val list: List<Any> = days + records + deleted + details
             return of(list.take(list.size / 2)) to of(list.drop(list.size / 2))
         }
     }
@@ -341,14 +374,21 @@ class Engine(
     companion object {
         /** The most in one sending. The server takes far more; this keeps each one short on a slow line. */
         const val MOST = 500
+        /** Days as they went are far longer. They go after everything else: the server keeps one only with its day's number. */
+        const val MOST_DETAILS = 40
         const val REACH = 29L
         private const val WINDOW = 60L
         private const val DONE = "done"
         private val LATE = Duration.ofHours(48)
         private val AHEAD = Duration.ofHours(26)
 
-        private fun of(list: List<Any>) = Part(list.filterIsInstance<DayRow>(), list.filterIsInstance<RecordRow>(), list.filterIsInstance<String>())
+        private fun of(list: List<Any>) = Part(list.filterIsInstance<DayRow>(), list.filterIsInstance<RecordRow>(), list.filterIsInstance<String>(), list.filterIsInstance<DetailRow>())
 
-        fun parts(days: List<DayRow>, records: List<RecordRow>, deleted: List<String>): List<Part> = (days + records + deleted).chunked(MOST).map(::of)
+        fun parts(days: List<DayRow>, records: List<RecordRow>, deleted: List<String>, details: List<DetailRow> = emptyList()): List<Part> {
+            val first = (days + records + deleted).chunked(MOST)
+            val through = details.chunked(MOST_DETAILS)
+            if (first.isEmpty() || through.isEmpty()) return (first + through).map(::of)
+            return first.dropLast(1).map(::of) + of(first.last() + through.first()) + through.drop(1).map(::of)
+        }
     }
 }

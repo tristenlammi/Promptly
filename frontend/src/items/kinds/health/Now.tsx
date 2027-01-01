@@ -9,11 +9,13 @@ import { Tick } from "@/components/shared/CheckRow";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { addDays, uid } from "@/items/ui/format";
 
-import type { Around } from "./api";
+import { useDetail, type Around } from "./api";
 import { ConnectWatch } from "./Connect";
 import { tell, type Item } from "./edit";
 import { how, type How } from "./how";
 import { lastNight } from "./glance";
+import { HeartPage } from "./HeartRate";
+import { SleepPage } from "./Sleep";
 import { LastNight, Opened, Tiles, Week } from "./Tiles";
 import { countryFor } from "./lines";
 import { doseIndex, FOOD_LABEL, isCurrent, markDose, slotDose, slotsFor, supply, type Slot } from "./meds";
@@ -295,6 +297,9 @@ export function Now({ item, own, now, wide, around, tools, look }: { item: Item;
   const macros = !!around?.macros;
   const { main, rest } = useMemo(() => followed(data, today, macros), [data, today, macros]);
   const night = useMemo(() => (main.includes("sleep") ? lastNight(data, today) : null), [data, main, today]);
+  // What a watch measured through today, and through that night.
+  const detail = useDetail(Object.keys(data.watch ?? {}).length ? today : null, own, item.revision);
+  const slept = useDetail(night ? night.day : null, own, item.revision)?.night;
   const everything = useMemo(() => [...main, ...rest].filter((m) => allRows(data)[m]?.length), [data, main, rest]);
   const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
   const doctor = next ? next.who || "your visit" : "";
@@ -302,7 +307,16 @@ export function Now({ item, own, now, wide, around, tools, look }: { item: Item;
   // On a computer something is always open: the last night, else the first that has anything.
   const rows = allRows(data);
   const open = look ?? (wide ? (night ? "sleep" : ([...main, ...rest].find((m) => rows[m]?.length) ?? null)) : null);
-  const opened = open === "week" ? <Week item={item} mids={everything} today={today} tools={tools} /> : open ? <Opened key={open} item={item} mid={open} today={today} wide={wide} macros={macros} doctor={doctor} tools={tools} /> : null;
+  const opened =
+    open === "week" ? (
+      <Week item={item} mids={everything} today={today} tools={tools} />
+    ) : open === "sleep" ? (
+      <SleepPage item={item} today={today} own={own} wide={wide} doctor={doctor} tools={tools} />
+    ) : open === "heart" && rows.heart?.length ? (
+      <HeartPage item={item} today={today} own={own} wide={wide} tools={tools} />
+    ) : open ? (
+      <Opened key={open} item={item} mid={open} today={today} wide={wide} macros={macros} doctor={doctor} detail={detail} tools={tools} />
+    ) : null;
   if (!wide && opened) return <div className="he-side-in">{opened}</div>;
 
   const alerts = warn.map((w) => (
@@ -314,7 +328,8 @@ export function Now({ item, own, now, wide, around, tools, look }: { item: Item;
     </div>
   ));
   // Without enough to go by there's nothing to say about it, so nothing is said.
-  const sentence = said.tone !== "little" && <Sentence said={said} onWord={tools.open} />;
+  // On a phone the night has its own sentence; the other one then only comes with something to know.
+  const sentence = said.tone !== "little" && !(!wide && slept?.say && said.tone === "calm") && <Sentence said={said} onWord={tools.open} />;
   const nothing = ![...main, ...rest].some((m) => rows[m]?.length);
   const today_ = (
     <>
@@ -329,7 +344,7 @@ export function Now({ item, own, now, wide, around, tools, look }: { item: Item;
         )}
       </div>
       {nothing && <p className="mb-2 text-[15px] text-[var(--text-muted)]">Nothing written down yet. Begin with one of these.</p>}
-      <Tiles item={item} mids={main.filter((m) => wide || m !== "sleep" || !night)} more={rest} today={today} open={wide ? open : null} onOpen={tools.open} tools={tools} />
+      <Tiles item={item} mids={main.filter((m) => wide || m !== "sleep" || !night)} more={rest} today={today} open={wide ? open : null} detail={detail} onOpen={tools.open} tools={tools} />
       {own && item.canEdit && nothing && !data.sources?.length && <ConnectWatch />}
       <ComingUp item={item} now={now} tools={tools} />
       <Others data={data} around={around} wide={wide} />
@@ -354,7 +369,7 @@ export function Now({ item, own, now, wide, around, tools, look }: { item: Item;
       {alerts}
       {night && (
         <button type="button" className="he-night-open" aria-label={`${night.name}: ${fmtHours(night.h)}. Open sleep`} onClick={() => tools.open("sleep")}>
-          <LastNight data={data} night={night} today={today} />
+          <LastNight data={data} night={night} today={today} detail={slept} />
         </button>
       )}
       {sentence}

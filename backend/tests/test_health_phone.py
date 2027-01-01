@@ -46,13 +46,26 @@ def test_the_first_send_of_a_phone_is_all_kept():
 def test_a_first_watch_starts_the_page_and_a_choice_stays():
     d = fresh(today_tiles=[])
     _take(d, SENT["sends"][0])
-    assert d["settings"]["today_tiles"] == ["sleep", "steps", "resting_hr"]
+    assert d["settings"]["today_tiles"] == ["sleep", "heart", "steps", "resting_hr", "hrv"]
     d["settings"]["today_tiles"] = []  # they took them off
     _take(d, SENT["sends"][1])
     assert d["settings"]["today_tiles"] == []
     d = fresh(today_tiles=["weight"])
     _take(d, SENT["sends"][0])
     assert d["settings"]["today_tiles"] == ["weight"]
+
+
+def test_what_comes_later_shows_itself_once():
+    """The numbers of a month may come before its nights."""
+    first = SENT["sends"][0]
+    d = fresh(today_tiles=[])
+    _take(d, {**first, "records": []})
+    assert d["settings"]["today_tiles"] == ["heart", "steps", "resting_hr", "hrv"]
+    _take(d, {**first, "days": []})
+    assert d["settings"]["today_tiles"] == ["sleep", "heart", "steps", "resting_hr", "hrv"]
+    d["settings"]["today_tiles"] = ["steps"]
+    _take(d, SENT["sends"][1])
+    assert d["settings"]["today_tiles"] == ["steps"]  # taken off stays off
 
 
 def test_the_second_send_corrects_and_takes_back():
