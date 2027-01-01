@@ -9,27 +9,21 @@ import { Toggle } from "@/components/shared/Toggle";
 
 import { ConnectWatch } from "./Connect";
 import type { Item } from "./edit";
+import { moveTile, putTile, shownTiles } from "./glance";
 import { allMetrics, MEASURED, metricDef, type MetricDef } from "./metrics";
 import type { Settings } from "./types";
 import { allRows } from "./watch";
 
-/** What stands on Now, in which order. The first five are always in sight. */
-export function FollowSheet({ item, open, onClose, macros }: { item: Item; open: boolean; onClose: () => void; macros: boolean }) {
+/** What stands on Now, in which order. */
+export function FollowSheet({ item, today, open, onClose, macros }: { item: Item; today: string; open: boolean; onClose: () => void; macros: boolean }) {
   const { data } = item;
-  const tiles = data.settings.today_tiles;
   const rows = allRows(data);
-  const on = tiles.map((id) => metricDef(data, id)).filter((m): m is MetricDef => !!m && !(m.id === "water" && macros));
-  const others = [...allMetrics(data), ...MEASURED.filter((m) => rows[m.id])].filter((m) => !tiles.includes(m.id) && !(m.id === "water" && macros));
+  const shown = shownTiles(data, today, macros);
+  const on = shown.map((id) => metricDef(data, id)).filter((m): m is MetricDef => !!m);
+  const others = [...allMetrics(data), ...MEASURED.filter((m) => rows[m.id])].filter((m) => !shown.includes(m.id) && !(m.id === "water" && macros));
   // What they've written down before, first.
   others.sort((a, b) => Number(!!rows[b.id]) - Number(!!rows[a.id]));
-  const move = (id: string, by: number) =>
-    item.update((d) => {
-      const t = d.settings.today_tiles;
-      const seen = t.filter((x) => on.some((m) => m.id === x));
-      const i = t.indexOf(id);
-      const j = t.indexOf(seen[seen.indexOf(id) + by]);
-      if (i >= 0 && j >= 0) [t[i], t[j]] = [t[j], t[i]];
-    });
+  const move = (id: string, by: number) => item.update((d) => moveTile(d, id, by, today, macros));
   const line = (m: MetricDef, i: number) => (
     <div key={m.id} className="ui-row">
       <m.icon className="h-5 w-5 shrink-0 text-[var(--text-muted)]" aria-hidden />
@@ -43,17 +37,12 @@ export function FollowSheet({ item, open, onClose, macros }: { item: Item; open:
       <Toggle
         label={m.label}
         checked={i >= 0}
-        onChange={(v) =>
-          item.update((d) => {
-            const t = d.settings.today_tiles.filter((x) => x !== m.id);
-            d.settings.today_tiles = v && t.length < 24 ? [...t, m.id] : t;
-          })
-        }
+        onChange={(v) => item.update((d) => putTile(d, m.id, v))}
       />
     </div>
   );
   return (
-    <Dialog open={open} onClose={onClose} title="What you keep an eye on" description="The first five are always in sight." widthClass="max-w-[460px]">
+    <Dialog open={open} onClose={onClose} title="What you keep an eye on" description="What's on is on the page. What's off is still kept." widthClass="max-w-[460px]">
       {on.length > 0 && <div className="ui-list">{on.map(line)}</div>}
       <div className={on.length ? "ui-list mt-4" : "ui-list"}>{others.map((m) => line(m, -1))}</div>
     </Dialog>

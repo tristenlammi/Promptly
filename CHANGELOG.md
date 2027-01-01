@@ -21,6 +21,10 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Changed
+
+- Health: everything you measure is on the page, without a button for the rest. In "Choose what's here" you can still change the order or switch something off; it's then off the page and still recorded.
+
 ## [0.80.0] - 2027-01-01
 
 ### Added

@@ -111,18 +111,15 @@ function OneTile({ data, mid, t, today, wide, on, detail, onOpen }: { data: Heal
 }
 
 /** What they keep an eye on: a tile for each that has something, and a way to begin with the rest. */
-export function Tiles({ item, mids, more, today, open, detail, onOpen, tools }: { item: Item; mids: string[]; more: string[]; today: string; open: string | null; detail?: DayDetail; onOpen: (m: string) => void; tools: Tools }) {
+export function Tiles({ item, mids, today, open, detail, onOpen, tools }: { item: Item; mids: string[]; today: string; open: string | null; detail?: DayDetail; onOpen: (m: string) => void; tools: Tools }) {
   const { data } = item;
   const line = useLine(data, today);
-  const [all, setAll] = useState(false);
-  const { tiles, empty, rest } = useMemo(() => {
+  const { shown, empty } = useMemo(() => {
     const last = detail?.heart_day?.last;
     const now = (m: string, t: Tile | null) => (m === "heart" && t && last ? { ...t, value: `${last.v} bpm`, second: `At ${clock(last.at)}` } : t);
-    const make = (list: string[]) => list.map((m) => [m, now(m, tileOf(data, m, today, line))] as const);
-    const main = make(mids);
-    return { tiles: main.filter((x): x is [string, Tile] => !!x[1]), empty: main.filter((x) => !x[1]).map(([m]) => m), rest: make(more).filter((x): x is [string, Tile] => !!x[1]) };
-  }, [data, mids, more, today, line, detail]);
-  const shown = all || (open !== null && rest.some(([m]) => m === open)) ? [...tiles, ...rest] : tiles;
+    const made = mids.map((m) => [m, now(m, tileOf(data, m, today, line))] as const);
+    return { shown: made.filter((x): x is [string, Tile] => !!x[1]), empty: made.filter(([m, t]) => !t && typeable(m)).map(([m]) => m) };
+  }, [data, mids, today, line, detail]);
   // A narrow one that would stand alone takes the whole width.
   const wides = new Set<string>();
   let left: string | null = null;
@@ -141,11 +138,6 @@ export function Tiles({ item, mids, more, today, open, detail, onOpen, tools }: 
         </div>
       )}
       <div className="he-links">
-        {rest.length > 0 && (
-          <button type="button" aria-expanded={shown.length > tiles.length} onClick={() => setAll((a) => !a)}>
-            {shown.length > tiles.length ? "Less" : `${rest.length} more, now and then`}
-          </button>
-        )}
         {item.canEdit &&
           empty.map((m) => (
             <button key={m} type="button" onClick={() => tools.log(m)}>

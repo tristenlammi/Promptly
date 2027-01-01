@@ -452,7 +452,7 @@ def show(data: dict, metric: str) -> bool:
     """Something the watch didn't send before: it shows itself once, among what
     they follow. Taken away again, it stays away."""
     tiles = data["settings"]["today_tiles"]
-    if metric in tiles or len(tiles) >= MOST_TILES:
+    if metric in tiles or metric in (data["settings"].get("hidden_tiles") or []) or len(tiles) >= MOST_TILES:
         return False
     tiles.append(metric)
     if set(tiles) <= set(BY_ITSELF):

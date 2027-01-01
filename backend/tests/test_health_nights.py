@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 
 from app.items import service
 from app.items.kinds.health import SPEC, ai_context, detail, nights, phones
+from app.items.kinds.health import actions as A
 from app.items.kinds.health import watch as W
 from app.items.models import HealthDetail
 from app.today import brief, core, day as today_day
@@ -158,6 +159,18 @@ def test_the_new_things_show_themselves_once():
     d = fresh(today_tiles=["weight", "steps"])
     send(d, days=[{"day": "2026-12-28", "metric": "skin", "value": -0.34, "source": WATCH}])
     assert d["settings"]["today_tiles"] == ["weight", "steps"] and d["watch"]["2026-12-28"]["skin"]["v"] == -0.34
+
+
+def test_what_was_switched_off_stays_off_until_asked_for(ctx):
+    d = fresh(today_tiles=["sleep", "steps"])
+    d["settings"]["hidden_tiles"] = ["hrv"]
+    send(d, days=[{"day": "2026-12-28", "metric": "steps", "value": 1, "source": WATCH}])
+    send(d, days=[{"day": "2026-12-28", "metric": "hrv", "value": 50, "source": WATCH}])
+    assert d["settings"]["today_tiles"] == ["sleep", "steps"]
+    A.set_profile(ctx, d, A.SetProfile(hide_tiles=["steps", "nonsense"]))
+    assert (d["settings"]["today_tiles"], d["settings"]["hidden_tiles"]) == (["sleep"], ["hrv", "steps"])
+    A.set_profile(ctx, d, A.SetProfile(today_tiles=["hrv", "sleep"]))
+    assert (d["settings"]["today_tiles"], d["settings"]["hidden_tiles"]) == (["hrv", "sleep"], ["steps"])
 
 
 def test_the_assistant_is_told_what_is_known_and_what_isnt(ctx):

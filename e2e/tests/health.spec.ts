@@ -75,9 +75,7 @@ test("a tile opens its history, and the week lines everything up", async ({ alic
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(new URL(page.url()).pathname);
   const pressure = page.getByRole("button", { name: /^Blood pressure/ });
-  const more = page.getByRole("button", { name: /more, now and then/ }); // only the first five are always there
-  await expect(pressure.or(more).first()).toBeVisible();
-  if (!(await pressure.isVisible())) await more.click();
+  await expect(page.getByRole("button", { name: /now and then/ })).toHaveCount(0); // everything is there at once
   await pressure.click();
   await expect(page.getByRole("heading", { name: "Blood pressure" })).toBeVisible();
   await page.goBack();

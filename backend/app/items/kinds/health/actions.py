@@ -902,7 +902,8 @@ class SetProfile(BaseModel):
     bp_target_dia: int | None = Field(default=None, ge=50, le=130)
     bp_target_who: str | None = Field(default=None, max_length=120, description="Which doctor gave it")
     clear_bp_target: bool = False
-    today_tiles: list[str] | None = Field(default=None, max_length=24, description="Metric ids they keep an eye on, in order")
+    today_tiles: list[str] | None = Field(default=None, max_length=24, description="Metric ids they keep an eye on, in order. Anything else with readings stands after them on the page.")
+    hide_tiles: list[str] | None = Field(default=None, max_length=60, description="Metric ids to take off the page. Still recorded. today_tiles brings one back.")
 
 
 def _merge_list(cur: list[str], add: list[str]) -> list[str]:
@@ -974,13 +975,19 @@ def set_profile(ctx: ItemContext, data: dict, p: SetProfile) -> ActionOutcome:
             raise ActionError("weigh_in_time must be HH:MM (or '' to turn it off).")
         st["weigh_in_time"] = t or None
         changed.append("weigh-in reminder")
+    def known(names: list[str]) -> list[str]:
+        ids = [S.resolve_metric(data, t) for t in names]
+        return list(dict.fromkeys(m for m in ids if m and (m in S.BUILTIN or m in S.MEASURED or any(c["id"] == m for c in data["custom_metrics"]))))
+
+    hidden = st.get("hidden_tiles") or []
     if p.today_tiles is not None:
-        tiles = []
-        for t in p.today_tiles:
-            mid = S.resolve_metric(data, t)
-            if mid and (mid in S.BUILTIN or mid in S.MEASURED or any(c["id"] == mid for c in data["custom_metrics"])) and mid not in tiles:
-                tiles.append(mid)
-        st["today_tiles"] = tiles
+        st["today_tiles"] = known(p.today_tiles)
+        st["hidden_tiles"] = hidden = [m for m in hidden if m not in st["today_tiles"]]
+        changed.append("what you keep an eye on")
+    if p.hide_tiles:
+        off = known(p.hide_tiles)
+        st["hidden_tiles"] = list(dict.fromkeys([*hidden, *off]))[-60:]
+        st["today_tiles"] = [m for m in st["today_tiles"] if m not in off]
         changed.append("what you keep an eye on")
     st["onboarded"] = True
     if not changed:

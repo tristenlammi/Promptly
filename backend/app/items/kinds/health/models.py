@@ -106,6 +106,8 @@ class Settings(BaseModel):
     today_tiles: list[str] = Field(
         default_factory=lambda: ["weight", "bp", "sleep", "mood", "steps"], max_length=24
     )
+    # Everything there's something of is on the page; these they switched off
+    hidden_tiles: list[str] = Field(default_factory=list, max_length=60)
     onboarded: bool = False
 
 

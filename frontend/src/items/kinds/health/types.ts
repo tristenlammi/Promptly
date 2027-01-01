@@ -47,6 +47,8 @@ export interface Settings {
   country: "" | "AU" | "GB" | "EU" | "US" | "CA" | "other";
   smoothing: number;
   today_tiles: string[];
+  /** Measured or written down, but kept off the page. */
+  hidden_tiles?: string[];
   onboarded: boolean;
 }
 

@@ -213,7 +213,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
           tell(`Your question is on the list for ${a.who || a.title}`);
         }}
       />
-      <FollowSheet item={item} open={following} onClose={() => setFollowing(false)} macros={!!around?.macros} />
+      <FollowSheet item={item} today={now.slice(0, 10)} open={following} onClose={() => setFollowing(false)} macros={!!around?.macros} />
       <VisitReport item={item} open={report} onClose={() => setReport(false)} />
     </div>
   );

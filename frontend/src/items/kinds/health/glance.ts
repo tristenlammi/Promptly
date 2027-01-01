@@ -4,7 +4,7 @@ import type { OwnLine } from "./lines";
 import { dailySeries, displayDecimals, fmtHours, fmtMetric, fmtNumber, goalFor, metricDef, rateToDisplay, unitLabel, type MetricDef } from "./metrics";
 import { ago, dayWords, NIGHTLY, rowWords, usualOf, valueOf } from "./say";
 import type { HealthData, Reading } from "./types";
-import { rowsOf } from "./watch";
+import { allRows, rowsOf } from "./watch";
 
 /*
  * Now at a glance: what the last night and today were, and the week they
@@ -19,6 +19,38 @@ export function hueOf(mid: string): "sleep" | "move" | "body" | "heart" | "none"
   if (["weight", "body_fat", "waist", "hip", "chest", "arm", "thigh"].includes(mid)) return "body";
   if (["resting_hr", "heart", "hrv", "bp", "spo2"].includes(mid)) return "heart";
   return "none";
+}
+
+// ------------------------------------------------------------ what's on the page
+
+/** Everything that stands on the page, in its order: what they chose, then whatever else there's something of. */
+export function shownTiles(data: HealthData, today: string, macros: boolean): string[] {
+  const can = (m: string) => !!metricDef(data, m) && !(m === "water" && macros);
+  const { today_tiles: chosen, hidden_tiles: hidden = [] } = data.settings;
+  const rows = allRows(data);
+  const since = addDays(today, -400);
+  return [...chosen.filter(can), ...Object.keys(rows).filter((m) => !chosen.includes(m) && !hidden.includes(m) && can(m) && rows[m].length > 0 && rows[m][rows[m].length - 1].at.slice(0, 10) >= since)];
+}
+
+/** On the page, or off it. What's off is still kept, and still counts. */
+export function putTile(data: HealthData, id: string, on: boolean) {
+  const s = data.settings;
+  const hidden = (s.hidden_tiles ?? []).filter((m) => m !== id);
+  s.hidden_tiles = on ? hidden : [...hidden, id].slice(-60);
+  const chosen = s.today_tiles.filter((m) => m !== id);
+  s.today_tiles = on && chosen.length < 24 ? [...chosen, id] : chosen;
+}
+
+/** One place up (-1) or down (1). Whatever wasn't chosen comes along as far as it has to, so that the order holds. */
+export function moveTile(data: HealthData, id: string, by: number, today: string, macros: boolean) {
+  const shown = shownTiles(data, today, macros);
+  const i = shown.indexOf(id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= shown.length || Math.max(i, j) >= 24) return;
+  const chosen = data.settings.today_tiles;
+  const n = Math.max(i, j, shown.filter((m) => chosen.includes(m)).length - 1) + 1;
+  [shown[i], shown[j]] = [shown[j], shown[i]];
+  data.settings.today_tiles = [...shown.slice(0, n), ...chosen.filter((m) => !shown.includes(m))].slice(0, 24);
 }
 
 const hours = (from: string, to: string) => (new Date(to).getTime() - new Date(from).getTime()) / 3_600_000;

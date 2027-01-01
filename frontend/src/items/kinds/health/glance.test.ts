@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { addDays } from "@/items/ui/format";
 
-import { lastNight, nightDays, nightOf, phasesOf, sleepWords, spansOf, tileOf, week } from "./glance";
+import { lastNight, moveTile, nightDays, nightOf, phasesOf, putTile, shownTiles, sleepWords, spansOf, tileOf, week } from "./glance";
 import type { HealthData, Reading, WatchDay } from "./types";
 
 const TODAY = "2026-12-30"; // a Wednesday
@@ -95,4 +95,29 @@ it("a week always has its seven days, empty ones too", () => {
   expect(w).toHaveLength(7);
   expect(w[6]).toEqual({ day: TODAY, v: 58, lo: 49, hi: 104 });
   expect(w[0].v).toBeNull();
+});
+
+describe("what's on the page", () => {
+  const some = (chosen: string[], hidden?: string[]) => file({ settings: { weight_unit: "kg", length_unit: "cm", smoothing: 0.1, today_tiles: chosen, hidden_tiles: hidden } as unknown as HealthData["settings"], readings: [at("weight", TODAY, { value: 80 }), at("energy", TODAY, { value: 4 }), at("water", TODAY, { value: 500 }), at("pain", "2024-01-01", { value: 2 })] });
+
+  it("is everything there's something of, what they chose first", () => {
+    expect(shownTiles(some(["bp", "energy"]), TODAY, false)).toEqual(["bp", "energy", "weight", "water"]);
+    expect(shownTiles(some(["bp", "energy"]), TODAY, true)).toEqual(["bp", "energy", "weight"]); // Macros has the water
+  });
+  it("leaves out what was switched off, until it's on again", () => {
+    const d = some(["energy"]);
+    putTile(d, "weight", false);
+    putTile(d, "energy", false);
+    expect(shownTiles(d, TODAY, true)).toEqual([]);
+    putTile(d, "weight", true);
+    expect(shownTiles(d, TODAY, true)).toEqual(["weight"]);
+    expect(d.settings.hidden_tiles).toEqual(["energy"]);
+  });
+  it("moves one past what they never chose", () => {
+    const d = some(["bp", "energy"]);
+    moveTile(d, "energy", 1, TODAY, true);
+    expect(shownTiles(d, TODAY, true)).toEqual(["bp", "weight", "energy"]);
+    moveTile(d, "bp", -1, TODAY, true);
+    expect(shownTiles(d, TODAY, true)).toEqual(["bp", "weight", "energy"]);
+  });
 });
