@@ -269,7 +269,7 @@ function FirstQuestion() {
 
 const OFFER: Record<OfferKey, { title: string; words: string; go: string; icon: typeof Images; app?: string }> = {
   photos: { title: "Keep your photos safe", words: "Every photo you take, copied here by itself. Only yours until you share them.", go: "Show me how", icon: Images, app: "photos" },
-  passwords: { title: "Your passwords in one safe place", words: "Filled in for you when you sign in somewhere. Nobody else can open them.", go: "Set it up", icon: KeyRound, app: "passwords" },
+  passwords: { title: "Your password vault", words: "Your passwords in one safe place, filled in for you when you sign in somewhere. Nobody else can open them.", go: "Set it up", icon: KeyRound, app: "passwords" },
   notifications: { title: "Hear when it matters", words: "A message, a reminder, a plan that changed.", go: "Turn on", icon: BellIcon },
 };
 

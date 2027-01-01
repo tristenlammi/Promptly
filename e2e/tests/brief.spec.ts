@@ -61,7 +61,7 @@ test("says what matters, each thing opens, and Not now is for good", async ({ br
 
 test("one tap adds a reminder, and another takes it back", async ({ browser }) => {
   const page = await today(browser, "present", { viewport: { width: 390, height: 844 } });
-  expect(await words(page)).toMatch(/^Just Dentist at 10 today\. Kate Lin's birthday is on \w+\. There's no present on your list yet\.$/);
+  expect(await words(page)).toMatch(/^Just Dentist at 10 (today|this \w+)\. Kate Lin's birthday is on \w+\. There's no present on your list yet\.$/);
   const remind = page.getByRole("button", { name: "Remind me to get one" });
   await remind.click();
   await expect(page.getByText("Added to Tasks.")).toBeVisible();

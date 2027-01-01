@@ -9,7 +9,7 @@ import { Door, DoorNote } from "@/components/account/Door";
 import { Button } from "@/components/shared/Button";
 import { Field, TextInput } from "@/components/shared/Field";
 import { usePolling } from "@/hooks/usePolling";
-import { ChoosePassword } from "@/join/ChoosePassword";
+import { ChoosePassword, statusOf } from "@/join/ChoosePassword";
 import { Frame } from "@/join/parts";
 import { useArrive } from "@/join/signIn";
 import { useAuthStore } from "@/store/authStore";
@@ -313,6 +313,7 @@ export function ConfirmEmailPage() {
     return t;
   });
   const [done, setDone] = useState<string | null>(null);
+  const [dead, setDead] = useState(!token);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(token ? null : "This link is incomplete. Open the link from the email again.");
   const go = async () => {
@@ -321,7 +322,9 @@ export function ConfirmEmailPage() {
     try {
       setDone((await myEmailApi.confirm(token)).email);
     } catch (e) {
-      setError(apiErrorMessage(e, "Couldn't confirm it just now."));
+      const gone = statusOf(e) === 404;
+      setDead(gone);
+      setError(gone ? "This link doesn't work any more. Add your address once more in Settings, under Passwords and devices." : apiErrorMessage(e, "Couldn't confirm it just now."));
     } finally {
       setBusy(false);
     }
@@ -338,7 +341,7 @@ export function ConfirmEmailPage() {
               <DoorNote>{error}</DoorNote>
             </div>
           )}
-          {token && (
+          {!dead && (
             <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void go()}>
               It's mine
             </Button>

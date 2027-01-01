@@ -31,7 +31,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Changed
 
-- The place where you talk with Promptly's AI is now called Ask. Rooms, where you talk with each other, is in the phone's bottom bar.
+- The place where you talk with Promptly's AI is now called Ask. Rooms, where you talk with each other, is in the phone's bottom bar. "Ask or find" beside it has a magnifying glass now.
 - Joining is shorter: your picture, notifications, and saying hi. Keeping your photos safe and the password vault are offered on Today some days later, one at a time.
 - "Forgot password?" shows the ways that work on your Promptly, in plain words.
 - When the AI isn't set up, Promptly says who to ask, and whoever runs it gets a button to where it's set up.

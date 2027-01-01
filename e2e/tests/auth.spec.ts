@@ -27,16 +27,25 @@ test.describe("sign in", () => {
     await context.close();
   });
 
-  test("forgot password asks for an email and answers the same way for any address", async ({ browser }) => {
+  test("forgot password offers what this server can do, and email only where it can send it", async ({ browser }) => {
     // R-191: there was no way back in without an admin.
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto("/login");
     await page.getByRole("link", { name: "Forgot password?" }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);
+    const ways = page.getByTestId("ways-back");
+    await expect(ways.getByRole("button", { name: /Use another device/ })).toBeVisible();
+    await expect(ways.getByRole("button", { name: /Ask for a link/ })).toBeVisible();
+    await expect(ways.getByRole("button", { name: /Get an email/ })).toHaveCount(0);
+
+    // With email set up: any address gets the same answer.
+    await page.route("**/api/auth/back-in/ways", (r) => r.fulfill({ json: { email: true } }));
+    await page.reload();
+    await ways.getByRole("button", { name: /Get an email/ }).click();
     await page.getByLabel("Your email address").fill("nobody@example.com");
     await page.getByRole("button", { name: "Email me a link" }).click();
-    await expect(page.getByText(/If that address has an account/)).toBeVisible();
+    await expect(page.getByText(/If somebody here uses that address/)).toBeVisible();
     await context.close();
   });
 
