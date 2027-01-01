@@ -5,7 +5,8 @@ import { editorAiApi } from "@/api/editorAi";
 import type { FormItem } from "@/api/forms";
 import { Button } from "@/components/shared/Button";
 import { Sheet } from "@/items/ui/Sheet";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
@@ -88,7 +89,7 @@ export function MakeWithAi({
 
   const run = async () => {
     if (!providerId || !modelId) {
-      setError(NO_MODEL_MESSAGE);
+      setError(noModelWords());
       return;
     }
     setBusy(true);

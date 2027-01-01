@@ -9,7 +9,8 @@ import { todayApi, type TodayData } from "@/api/today";
 import { useInFrame } from "@/components/frame/dockState";
 import { BriefSettingsButton, Brief } from "@/components/today/Brief";
 import { Board, type BoardTile } from "@/components/board/Board";
-import { beginTiles, useInstallTile, useJoiningTile, useRecentTile, useSetupTile } from "@/components/today/extras";
+import { beginningTile, useOfferTile } from "@/components/today/Beginning";
+import { beginTiles, useInstallTile, useRecentTile, useSetupTile } from "@/components/today/extras";
 import { inOrder, write, type Grid, type Limits, type Saved, type Screen } from "@/components/board/grid";
 import { merged, ordered } from "@/components/board/layout";
 import { useReadMyDay } from "@/components/today/ReadMyDay";
@@ -272,8 +273,9 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
     recent: useRecentTile(!hidden.has("recent")),
   };
   const setup = useSetupTile(!start);
-  const joining = useJoiningTile(!start);
-  const install = useInstallTile(!start && !joining);
+  const beginning = start ? null : data.beginning;
+  const offer = useOfferTile(start ? undefined : data.offers);
+  const install = useInstallTile(!start && !beginning && !offer);
 
   // What a tile was before each change made since Customise was opened.
   const [steps, setSteps] = useState<Layout[]>([]);
@@ -317,12 +319,13 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const tiles: BoardTile[] = [
     { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 4 : 2, full: true, hugs: true, limits: LIMITS.brief, body: () => <Brief data={{ ...data, brief }} fresh={!shown.some((k) => said[k])} /> },
     ...(setup ? [{ key: "setup", label: "Finish setting up", ...setup }] : []),
-    ...(joining ? [{ key: "joining", label: "Finish setting up", ...joining }] : []),
+    ...(beginning ? [{ key: "beginning", label: "Make yourself at home", ...beginningTile(beginning) }] : []),
+    ...(offer ? [{ key: "offer", label: "Something to set up", ...offer }] : []),
     ...early.map(tileOf),
     ...homeTiles(homes, (id) => hide(id)),
     ...shown.slice(early.length).map(tileOf),
     ...(install ? [{ key: "install", label: "As an app", ...install }] : []),
-    ...(start ? [] : beginTiles(shown.filter((k) => said[k]))),
+    ...(start ? [] : beginTiles(shown.filter((k) => said[k]), !!beginning)),
   ];
   const p = data.progress;
   const arrange = (screen: Screen, grid: Grid) => {

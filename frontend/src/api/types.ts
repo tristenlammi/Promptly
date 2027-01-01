@@ -91,9 +91,9 @@ export interface UserSettings {
   /** One-shot: this member has answered the first-sign-in "pick your
    *  apps" prompt. */
   features_chosen?: boolean;
-  /** Joined with an invite: "first" until they've been through the setup pages,
-   *  "later" while some of it is left. Only the server sets it. */
-  joining?: "first" | "later";
+  /** Joined with an invite and not been through the setup pages yet. Only the
+   *  server sets it. */
+  joining?: "first";
   /** An admin closed the "Finish setting up" card on Today. */
   setup_card_dismissed?: boolean;
   /** Legacy master switch for cross-chat memory (Phase 6). Superseded by
@@ -237,7 +237,7 @@ export interface UserPreferencesUpdate {
 }
 
 /** What an admin changed on someone's account (AP5). */
-export type AdminNoticeKind = "password_reset" | "email_changed" | "role_changed" | "mfa_reset" | "sso_linked";
+export type AdminNoticeKind = "password_reset" | "back_in_used" | "email_changed" | "role_changed" | "mfa_reset" | "sso_linked";
 
 export interface User {
   id: string;

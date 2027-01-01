@@ -30,7 +30,7 @@ export const askApi = {
   async carryOn(id: string): Promise<void> {
     await apiClient.post(`/chat/ask/${id}/carry-on`);
   },
-  /** Open in Chats: from here on a chat like any other. */
+  /** Open as a page in Ask: from here on a chat like any other. */
   async toChats(id: string): Promise<ConversationSummary> {
     const { data } = await apiClient.post<ConversationSummary>(`/chat/ask/${id}/to-chats`);
     return data;

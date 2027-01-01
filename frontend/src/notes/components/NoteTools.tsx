@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditorModel } from "@/lib/editorModel";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+import { noModelWords } from "@/lib/noModel";
 
 import { applyAi, makeTasks } from "../across";
 import { notesApi, type ToTasksResult } from "../api";
@@ -30,7 +31,7 @@ function useProposal(note: Note, action: AiAction | null) {
   const ask = () => {
     if (!action) return;
     if (!providerId || !modelId) {
-      setState({ busy: false, error: "No AI model is available to you yet — ask an admin to add one.", proposal: null });
+      setState({ busy: false, error: noModelWords(), proposal: null });
       return;
     }
     const mine = ++run.current;

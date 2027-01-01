@@ -953,7 +953,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
           role="alert"
           className="rounded-card border border-transparent bg-[var(--warning-bg)] px-3 py-2 text-[length:var(--t-small)] text-[var(--warning-ink)]"
         >
-          Chats, Ask and Talk won't answer until an AI
+          Ask and Talk won't answer until an AI
           service is connected. Everything else works. You can connect one any
           time from your Finish setting up list.
         </div>

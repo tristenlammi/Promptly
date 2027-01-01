@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate, useSearchParams, type Location } from "react-router-dom";
 
+import { BackInDialog } from "@/components/account/BackInAsk";
 import { UploadProgressPanel } from "@/components/files/UploadProgressPanel";
 import { VoicePill } from "@/rtc/ui/VoicePill";
 import { UploadQueueWatcher } from "@/components/files/UploadQueueWatcher";
@@ -149,6 +150,7 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
       <FrameDialogs />
       <NetworkStatusToast />
       <WelcomeDialog />
+      <BackInDialog />
       {Box && <Box open={boxOpen} onClose={closeBox} />}
       {/* The watcher is always there, so that what an upload adds shows up
           everywhere; the list itself only where files are. Elsewhere the dock

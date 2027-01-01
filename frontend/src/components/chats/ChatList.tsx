@@ -58,7 +58,7 @@ export function ChatList({ activeId }: { activeId: string | undefined }) {
   return (
     <>
       <PageHeader
-        title="Chats"
+        title="Ask"
         end={<IconButton label="Find a chat" icon={Search} onClick={() => openBox()} />}
         more={[
           { label: "New folder", icon: FolderPlus, onSelect: () => setEditing({ folder: null }) },
@@ -69,7 +69,7 @@ export function ChatList({ activeId }: { activeId: string | undefined }) {
           { label: "Archived chats", icon: Archive, onSelect: () => navigate("/archive") },
         ]}
       />
-      <nav aria-label="Chats" className="px-2 pb-4">
+      <nav aria-label="Your chats" className="px-2 pb-4">
         <Link to={NEW_CHAT} className="ui-row mb-1 font-medium">
           <span className="grid h-7 w-7 flex-none place-items-center rounded-[9px] bg-[var(--well)] max-md:bg-[var(--accent)] max-md:text-[var(--on-accent)]">
             <Plus className="h-4 w-4" aria-hidden />

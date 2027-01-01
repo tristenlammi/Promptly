@@ -2,7 +2,8 @@ import { ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useAvailableModels } from "@/hooks/useProviders";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { quietDate } from "../board";
@@ -25,7 +26,7 @@ export function AskNotes({ question, asked, onAsk, onOpen }: { question: string;
   useEffect(() => {
     if (!on) return;
     if (waiting) return setState({ q: question });
-    if (!providerId || !modelId) return setState({ q: question, error: NO_MODEL_MESSAGE });
+    if (!providerId || !modelId) return setState({ q: question, error: noModelWords() });
     const c = new AbortController();
     run.current = c;
     setState({ q: question });

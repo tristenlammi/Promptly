@@ -1,16 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Baby, Check, Copy, DoorOpen, Share2, Smile } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Baby, Check, DoorOpen, Smile } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { invitesApi, type FreshInvite, type Invite, type InviteKind } from "@/api/invites";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
+import { ToggleRow } from "@/components/shared/Toggle";
 import { UserAvatar } from "@/components/shared/UserAvatar";
-import { reachOf } from "@/join/plan";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+
+import { SendLink } from "./SendLink";
 
 const INVITES_KEY = ["admin", "invites"] as const;
 
@@ -35,10 +37,7 @@ const FEW = 5;
 
 const STEP_WORDS: Record<string, string> = {
   app: "the app",
-  photos: "photos",
   notifications: "notifications",
-  passwords: "passwords",
-  calendar: "calendar",
   hi: "saying hi",
 };
 
@@ -91,8 +90,8 @@ export function InvitePeople() {
     refresh();
   };
 
-  // Joined and all done: they're simply in the list of users below.
-  const current = invites.filter((i) => i.state !== "joined" || i.steps.some((s) => s.state !== "done"));
+  // Joined, and been through the setup: they're simply in the list of users below.
+  const current = invites.filter((i) => i.state !== "joined" || (!i.finished && i.steps.some((s) => s.state !== "done")));
   const [all, setAll] = useState(false);
   const shown = all ? current : current.slice(0, FEW);
 
@@ -224,6 +223,8 @@ function InviteDialog({
   const [kind, setKind] = useState<InviteKind>("adult");
   const [family, setFamily] = useState<string | null>(null);
   const [calendars, setCalendars] = useState<Set<string> | null>(null);
+  const [groups, setGroups] = useState<Set<string> | null>(null);
+  const [history, setHistory] = useState(true);
   const [admin, setAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,11 +236,15 @@ function InviteDialog({
     setKind("adult");
     setFamily(null);
     setCalendars(null);
+    setGroups(null);
+    setHistory(true);
     setAdmin(false);
     setError(null);
   }, [open]);
 
   const picked = calendars ?? new Set(kind === "guest" ? [] : start?.calendars.filter((c) => c.suggested).map((c) => c.id));
+
+  const inGroups = groups ?? new Set(kind === "guest" ? [] : start?.groups.filter((g) => g.suggested).map((g) => g.id));
 
   const make = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -264,6 +269,7 @@ function InviteDialog({
           kind,
           family: family?.trim() || undefined,
           calendar_ids: [...picked],
+          groups: [...inGroups].map((id) => ({ id, history })),
           admin: asAdmin,
           confirm_admin: asAdmin,
         })
@@ -358,39 +364,41 @@ function InviteDialog({
           </p>
         </div>
 
+        {!!start?.groups.length && (
+          <div>
+            <Picks legend="Put them in these groups in Rooms">
+              {start.groups.map((g) => (
+                <PickChip
+                  key={g.id}
+                  on={inGroups.has(g.id)}
+                  onChange={(on) => setGroups(withOr(inGroups, g.id, on))}
+                  mark={g.emoji ? <span aria-hidden>{g.emoji}</span> : <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: g.color ?? "var(--text-subtle)" }} aria-hidden />}
+                >
+                  {g.name}
+                </PickChip>
+              ))}
+            </Picks>
+            {inGroups.size > 0 && (
+              <div className="motion-fade-in -mx-4 mt-1">
+                <ToggleRow title="They can read what was said before" checked={history} onChange={setHistory} />
+              </div>
+            )}
+          </div>
+        )}
+
         {!!start?.calendars.length && (
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-[var(--text)]">Put them on your calendars</legend>
-            <div className="flex flex-wrap gap-2">
-              {start.calendars.map((c) => {
-                const on = picked.has(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => {
-                      const next = new Set(picked);
-                      if (on) next.delete(c.id);
-                      else next.add(c.id);
-                      setCalendars(next);
-                    }}
-                    className={cn(
-                      "inline-flex h-9 max-w-full items-center gap-2 rounded-full border px-3 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                      on
-                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                        : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                    )}
-                  >
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />
-                    <span className="truncate">{c.name}</span>
-                    {on && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
+          <Picks legend="Put them on your calendars">
+            {start.calendars.map((c) => (
+              <PickChip
+                key={c.id}
+                on={picked.has(c.id)}
+                onChange={(on) => setCalendars(withOr(picked, c.id, on))}
+                mark={<span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />}
+              >
+                {c.name}
+              </PickChip>
+            ))}
+          </Picks>
         )}
 
         <details className="group text-sm">
@@ -438,42 +446,40 @@ function InviteDialog({
   );
 }
 
+function withOr(was: ReadonlySet<string>, id: string, on: boolean): Set<string> {
+  const next = new Set(was);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
+const Picks = ({ legend, children }: { legend: string; children: ReactNode }) => (
+  <fieldset>
+    <legend className="mb-1.5 text-sm font-medium text-[var(--text)]">{legend}</legend>
+    <div className="flex flex-wrap gap-2">{children}</div>
+  </fieldset>
+);
+
+function PickChip({ on, onChange, mark, children }: { on: boolean; onChange: (on: boolean) => void; mark: ReactNode; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={cn(
+        "inline-flex h-9 max-w-full items-center gap-2 rounded-full border px-3 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
+      )}
+    >
+      {mark}
+      <span className="truncate">{children}</span>
+      {on && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+    </button>
+  );
+}
+
 function SendInvite({ invite, joined }: { invite: FreshInvite; joined: boolean }) {
-  const box = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
-  const [byHand, setByHand] = useState(false);
-  const canShare = typeof navigator.share === "function";
-  const reach = reachOf(invite.url);
-  const text = `Hi ${invite.name}! Come and join us on Promptly. This link is only for you and works once, until ${dayOf(invite.expires_at)}:`;
-
-  const copy = async () => {
-    // The clipboard isn't there on a plain http address; the old way still is.
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(invite.url);
-      ok = true;
-    } catch {
-      box.current?.focus();
-      box.current?.select();
-      try {
-        ok = document.execCommand("copy");
-      } catch {
-        ok = false;
-      }
-    }
-    setByHand(!ok);
-    setCopied(ok);
-    if (ok) window.setTimeout(() => setCopied(false), 2000);
-  };
-
-  const share = async () => {
-    try {
-      await navigator.share({ title: "Join us on Promptly", text, url: invite.url });
-    } catch (e) {
-      if ((e as DOMException)?.name !== "AbortError") void copy();
-    }
-  };
-
   if (joined) {
     return (
       <div className="motion-rise-in py-6 text-center" data-testid="invite-joined">
@@ -482,52 +488,17 @@ function SendInvite({ invite, joined }: { invite: FreshInvite; joined: boolean }
       </div>
     );
   }
-
   return (
-    <div className="flex flex-col items-center gap-5" data-testid="invite-send">
-      <p className="text-center text-sm text-[var(--text-muted)]">
-        Let {invite.name} scan this with their phone, or send the link.
-      </p>
-      <div className="rounded-3xl bg-white p-4 shadow-[var(--shadow-md)]">
-        <img src={invite.qr} alt={`Code for ${invite.name} to scan`} className="h-52 w-52" />
-      </div>
-      <div className="flex w-full items-center gap-2">
-        <input
-          ref={box}
-          readOnly
-          value={invite.url}
-          onFocus={(e) => e.target.select()}
-          aria-label="The link"
-          data-testid="invite-url"
-          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text-muted)] outline-none focus:border-[var(--highlight)]"
-        />
-        <Button
-          size="md"
-          onClick={() => void copy()}
-          leftIcon={copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
-        >
-          {copied ? "Copied" : "Copy"}
-        </Button>
-        {canShare && (
-          <Button size="md" onClick={() => void share()} leftIcon={<Share2 className="h-4 w-4" aria-hidden />}>
-            Send
-          </Button>
-        )}
-      </div>
-      <div className="text-center text-xs leading-relaxed text-[var(--text-muted)]" aria-live="polite">
-        {byHand && <p className="mb-1 text-[var(--text)]">Couldn’t copy it by itself. It’s selected: copy it by hand.</p>}
-        <p>
-          Works once, until {dayOf(invite.expires_at)}. Whoever opens it first joins as {invite.name}, so send it only to
-          them. You won’t see it again, but you can always make a new one.
-        </p>
-        {reach === "home" && <p className="mt-1.5">This address opens only at home, on your own Wi-Fi.</p>}
-        {reach === "here" && (
-          <p className="mt-1.5 text-[var(--warning-text)] dark:text-[var(--warning)]">
-            This address opens only on this computer. Open Promptly at the address your phone uses, and make a new link
-            there.
-          </p>
-        )}
-      </div>
-    </div>
+    <SendLink
+      testId="invite-send"
+      url={invite.url}
+      qr={invite.qr}
+      name={invite.name}
+      title="Join us on Promptly"
+      text={`Hi ${invite.name}! Come and join us on Promptly. This link is only for you and works once, until ${dayOf(invite.expires_at)}:`}
+      lead={`Let ${invite.name} scan this with their phone, or send the link.`}
+    >
+      Works once, until {dayOf(invite.expires_at)}. Whoever opens it first joins as {invite.name}, so send it only to them. You won’t see it again, but you can always make a new one.
+    </SendLink>
   );
 }

@@ -269,7 +269,7 @@ export function useAskEngine(open: boolean) {
     [empty, queue, show, tell, look],
   );
 
-  /** Open in Chats; gives its address. */
+  /** Open as a page in Ask; gives its address. */
   const toChats = useCallback(async (): Promise<string | null> => {
     const id = askChat.getState().activeId;
     if (!id) return null;
@@ -281,7 +281,7 @@ export function useAskEngine(open: boolean) {
       tell();
       return `/chat/${id}`;
     } catch (e) {
-      toast.error(apiErrorMessage(e, "Couldn't open it in Chats. Try again."));
+      toast.error(apiErrorMessage(e, "Couldn't open it as a page. Try again."));
       return null;
     }
   }, [empty, qc, tell]);

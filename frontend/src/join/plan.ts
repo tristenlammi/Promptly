@@ -1,54 +1,52 @@
-import type { SetupStep, StepKey } from "@/api/invites";
+import type { OfferKey, SetupStep, StepKey } from "@/api/invites";
 import { isAndroidDevice, isIosDevice } from "@/lib/installPrompt";
 
 export type Device = "android" | "iphone" | "computer";
 
-/** A page of the setup: one of the steps, or going on with the phone. */
-export type Screen = StepKey | "phone";
+/** A page of the setup, or of what's offered later. */
+export type Screen = StepKey | OfferKey;
 
 export function thisDevice(): Device {
   return isIosDevice() ? "iphone" : isAndroidDevice() ? "android" : "computer";
 }
 
-/** Only a phone can do these. */
-const ON_A_PHONE: StepKey[] = ["app", "photos"];
+/** Where they are: which device, in the app or a page of its browser, and
+ *  whether the address is one that browsers trust (https). */
+export interface Here {
+  device: Device;
+  inApp: boolean;
+  secure: boolean;
+}
+
+/** An iPhone only sends notifications to what's on its Home Screen, and a
+ *  plain http page gets none on Android: there the app is worth a page of its
+ *  own. Everywhere else the browser will do, and the app can come later. */
+export const needsApp = ({ device, inApp, secure }: Here) => !inApp && (device === "iphone" || (device === "android" && !secure));
+
+/** Could they be turned on here at all? Where not, nobody is asked. */
+const canNotify = ({ device, inApp, secure }: Here) => (device === "iphone" ? inApp && secure : secure || device === "android");
+
+const fits = (k: StepKey, here: Here) => (k === "app" ? needsApp(here) : k === "notifications" ? canNotify(here) : true);
 
 /**
- * The pages to show on this device, in order. The first time round, what
- * hasn't been answered; when they come back to it later, what they put off
- * too. A computer offers the phone first, and leaves the phone's own steps
- * for it. On Android it's the app that backs photos up: whoever put the app
- * off isn't asked about photos until they come back to it.
+ * The pages to show here, in order: what hasn't been answered yet. A phone
+ * that takes over from a computer (``handedOver``) is asked about itself,
+ * whatever was answered on the computer.
  */
-export function planFor(steps: SetupStep[], device: Device, again: boolean): Screen[] {
-  const noApp = device === "android" && !again && steps.some((s) => s.key === "app" && s.state === "skipped");
-  const left = steps
-    .filter((s) => s.state === "todo" || (again && s.state === "skipped"))
-    .map((s) => s.key)
-    .filter((k) => !(noApp && k === "photos"));
-  if (device !== "computer") return left;
-  const phone = left.some((k) => ON_A_PHONE.includes(k));
-  return [...(phone ? (["phone"] as const) : []), ...left.filter((k) => !ON_A_PHONE.includes(k))];
+export function planFor(steps: SetupStep[], here: Here, handedOver = false): StepKey[] {
+  const state = (k: StepKey) => steps.find((s) => s.key === k)?.state;
+  const open = (k: StepKey) => state(k) === "todo" || (handedOver && k !== "hi");
+  return (["app", "notifications", "hi"] as const).filter((k) => open(k) && fits(k, here));
 }
 
-/** How many of this device's pages were answered before this one opened. */
-export function answeredHere(steps: SetupStep[], device: Device): number {
-  return steps.filter((s) => s.state !== "todo" && (device !== "computer" || !ON_A_PHONE.includes(s.key))).length;
+/** How many of these pages were answered before this one opened. */
+export function answeredHere(steps: SetupStep[], here: Here): number {
+  return steps.filter((s) => s.state !== "todo" && fits(s.key, here)).length;
 }
 
-const WORDS: Record<StepKey, string> = {
-  app: "the app",
-  photos: "your photos",
-  notifications: "notifications",
-  passwords: "your passwords",
-  calendar: "your calendar",
-  hi: "saying hi",
-};
-
-/** "the app, your photos and saying hi" */
-export function whatIsLeft(steps: SetupStep[]): string {
-  const words = steps.filter((s) => s.state !== "done").map((s) => WORDS[s.key]);
-  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+/** What's offered on Today now, if it can be done on this device. */
+export function offerFor(offers: OfferKey[], here: Here): OfferKey | undefined {
+  return offers.find((k) => (k === "photos" ? here.device !== "computer" : k === "notifications" ? canNotify(here) : here.secure));
 }
 
 /** Where a link starting with this address can be opened from. */

@@ -25,5 +25,3 @@ export function useEditorModel(): { providerId: string | null; modelId: string |
     return { providerId: first?.provider_id ?? null, modelId: first?.model_id ?? null };
   }, shallowEqual);
 }
-
-export const NO_MODEL_MESSAGE = "No AI model is available to you yet. Ask an admin to add one.";

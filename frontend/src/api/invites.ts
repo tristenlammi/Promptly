@@ -2,7 +2,9 @@ import { apiClient } from "./client";
 import type { AuthResponse } from "./types";
 
 export type InviteKind = "adult" | "child" | "guest";
-export type StepKey = "app" | "photos" | "notifications" | "passwords" | "calendar" | "hi";
+export type StepKey = "app" | "notifications" | "hi";
+/** What Today offers once the first days are over, one at a time. */
+export type OfferKey = "photos" | "passwords" | "notifications";
 export type StepState = "todo" | "done" | "skipped";
 
 export interface SetupStep {
@@ -36,6 +38,8 @@ export interface InviteStart {
   /** A default model is set, so a child or guest gets only that one. */
   one_model: boolean;
   calendars: { id: string; name: string; color: string; suggested: boolean }[];
+  /** The groups in Rooms this admin may add people to. */
+  groups: { id: string; name: string; emoji: string | null; color: string | null; people: number; suggested: boolean }[];
 }
 
 /** Settings, This Promptly, People: inviting someone. */
@@ -51,6 +55,7 @@ export const invitesApi = {
     kind: InviteKind;
     family?: string;
     calendar_ids: string[];
+    groups: { id: string; history: boolean }[];
     admin: boolean;
     confirm_admin: boolean;
   }): Promise<FreshInvite> {
@@ -75,11 +80,10 @@ export interface Welcome {
 
 export interface MySetup {
   steps: SetupStep[];
+  offers: Partial<Record<OfferKey, "waiting" | "done" | "no">>;
   invited_by: { id: string; username: string; avatar_url: string | null; color: string } | null;
   finished: boolean;
-  dismissed: boolean;
-  card: boolean;
-  joining: "first" | "later" | null;
+  joining: "first" | null;
 }
 
 /** Joining, and getting a phone ready. Secrets go in the body, never a URL. */
@@ -114,8 +118,9 @@ export const joinApi = {
   async finish(): Promise<MySetup> {
     return (await apiClient.post<MySetup>("/join/setup/finish")).data;
   },
-  async dismiss(): Promise<MySetup> {
-    return (await apiClient.post<MySetup>("/join/setup/dismiss")).data;
+  /** "no" is for good; "later" comes round again after the others. */
+  async offer(key: OfferKey, said: "done" | "no" | "later"): Promise<MySetup> {
+    return (await apiClient.post<MySetup>("/join/setup/offer", { key, said })).data;
   },
 };
 

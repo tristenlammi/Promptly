@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SetupStep, StepKey, StepState } from "@/api/invites";
 
 import { backToJoining, rememberJoining } from "./comeBack";
-import { answeredHere, planFor, reachOf, whatIsLeft } from "./plan";
+import { answeredHere, offerFor, planFor, reachOf, type Here } from "./plan";
 import { forgetTicket, parseTicket, takeTicket } from "./ticket";
 
 const TOKEN = "abcdefghijklmnopqrstuvwxy2";
 const steps = (states: Partial<Record<StepKey, StepState>>): SetupStep[] =>
-  (["app", "photos", "notifications", "passwords", "calendar", "hi"] as StepKey[]).map((key) => ({
+  (["app", "notifications", "hi"] as StepKey[]).map((key) => ({
     key,
     state: states[key] ?? "todo",
   }));
@@ -31,48 +31,46 @@ describe("the secret in an invite link", () => {
 
   it("knows an invite from a computer's code, and either from anything else", () => {
     expect(parseTicket(`#${TOKEN.toUpperCase()}`)).toEqual({ kind: "invite", secret: TOKEN });
+    expect(parseTicket(`#back.${TOKEN.toUpperCase()}`)).toEqual({ kind: "back", secret: TOKEN });
     expect(parseTicket(`#phone.${"0f".repeat(16)}`)).toEqual({ kind: "phone", secret: "0f".repeat(16) });
-    for (const bad of ["", "#", "#short", "#<script>alert(1)</script>", `#${"a".repeat(200)}`, "#phone.zz"]) {
+    for (const bad of ["", "#", "#short", "#<script>alert(1)</script>", `#${"a".repeat(200)}`, "#phone.zz", "#back.zz", `#back.${TOKEN}<b>`]) {
       expect(parseTicket(bad)).toBeNull();
     }
   });
 });
 
+const on = (device: Here["device"], more: Partial<Here> = {}): Here => ({ device, inApp: false, secure: true, ...more });
+
 describe("which pages", () => {
-  it("on a phone: what hasn't been answered, in order", () => {
-    expect(planFor(steps({ app: "skipped" }), "android", false)[0]).toBe("notifications"); // no app: nothing to back up with
-    expect(planFor(steps({ app: "skipped" }), "iphone", false)[0]).toBe("photos");
-    expect(planFor(steps({ app: "skipped" }), "android", true).slice(0, 2)).toEqual(["app", "photos"]);
-    expect(planFor(steps({ app: "done", photos: "skipped" }), "android", false)).toEqual([
-      "notifications",
-      "passwords",
-      "calendar",
-      "hi",
-    ]);
+  it("the app only where nothing else can tell them about messages", () => {
+    expect(planFor(steps({}), on("iphone"))).toEqual(["app", "hi"]);
+    expect(planFor(steps({}), on("iphone", { inApp: true }))).toEqual(["notifications", "hi"]);
+    expect(planFor(steps({}), on("android"))).toEqual(["notifications", "hi"]);
+    expect(planFor(steps({}), on("android", { secure: false }))).toEqual(["app", "notifications", "hi"]);
+    expect(planFor(steps({}), on("computer"))).toEqual(["notifications", "hi"]);
   });
-  it("later on: what was put off too", () => {
-    expect(planFor(steps({ app: "done", photos: "skipped", hi: "done" }), "iphone", true)).toEqual([
-      "photos",
-      "notifications",
-      "passwords",
-      "calendar",
-    ]);
+  it("nothing that can't be had at this address", () => {
+    expect(planFor(steps({}), on("computer", { secure: false }))).toEqual(["hi"]);
   });
-  it("on a computer: the phone first, and its own steps are left for it", () => {
-    expect(planFor(steps({}), "computer", false)).toEqual(["phone", "notifications", "passwords", "calendar", "hi"]);
-    expect(planFor(steps({ app: "done", photos: "done" }), "computer", false)[0]).toBe("notifications");
+  it("what was answered isn't asked again, except about a phone that takes over", () => {
+    const some = steps({ notifications: "done", hi: "skipped" });
+    expect(planFor(some, on("computer"))).toEqual([]);
+    expect(planFor(some, on("iphone"), true)).toEqual(["app"]);
+    expect(planFor(some, on("android"), true)).toEqual(["notifications"]);
   });
   it("counts what was answered before, for the bar", () => {
-    const some = steps({ app: "done", photos: "skipped", notifications: "done" });
-    expect([answeredHere(some, "android"), answeredHere(some, "computer")]).toEqual([3, 1]);
+    const some = steps({ app: "done", notifications: "done" });
+    expect([answeredHere(some, on("android", { secure: false })), answeredHere(some, on("computer"))]).toEqual([2, 1]);
   });
-  it("says what's left in words", () => {
-    expect(whatIsLeft(steps({ notifications: "done", passwords: "done", calendar: "done" }))).toBe(
-      "the app, your photos and saying hi"
-    );
-    expect(whatIsLeft(steps({ app: "done", photos: "done", notifications: "done", passwords: "done", calendar: "done" }))).toBe(
-      "saying hi"
-    );
+});
+
+describe("what Today offers later", () => {
+  it("the first one that can be done here", () => {
+    expect(offerFor(["photos", "passwords"], on("android"))).toBe("photos");
+    expect(offerFor(["photos", "passwords"], on("computer"))).toBe("passwords");
+    expect(offerFor(["passwords", "photos"], on("android", { secure: false }))).toBe("photos");
+    expect(offerFor(["notifications"], on("iphone"))).toBeUndefined();
+    expect(offerFor(["photos"], on("computer"))).toBeUndefined();
   });
 });
 
@@ -88,6 +86,6 @@ it("knows where an address can be opened from", () => {
 it("comes back from the Passwords page once", () => {
   expect(backToJoining()).toBeNull();
   rememberJoining();
-  expect(backToJoining()).toBe("/welcome");
+  expect(backToJoining()).toBe("/welcome?for=passwords");
   expect(backToJoining()).toBeNull();
 });

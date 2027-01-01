@@ -110,7 +110,7 @@ export function mineOf(found: Found, query: string): Mine[] {
   for (const h of chats)
     add({
       key: `chat-${h.message_id}`,
-      group: "Chats",
+      group: "Ask",
       title: h.conversation_title || "Untitled chat",
       second: h.snippet ? <Html html={chatWords(h.snippet)} /> : "Chat",
       lead: mark("chat", MessagesSquare),

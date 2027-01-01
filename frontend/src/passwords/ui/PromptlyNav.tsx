@@ -17,7 +17,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { AppFace, dockLabel, isLow, PlainFace, shortName } from "../../components/frame/dockParts";
 import { UserAvatar } from "../../components/shared/UserAvatar";
 import { wearAppColours } from "../../items/appColours";
-import { BUILT_IN_APPS, dockIds, type NavApp, visibleBuiltInApps, visibleCoreApps } from "../../items/builtInApps";
+import { barApps, barFits, BUILT_IN_APPS, dockIds, type NavApp, visibleBuiltInApps, visibleCoreApps } from "../../items/builtInApps";
 import { useTyping } from "../../hooks/useTyping";
 import { itemIcon } from "../../items/itemIcons";
 import { coloursOf } from "../../theme/palette";
@@ -136,7 +136,7 @@ type Added = { kind: string; name: string; icon?: string | null };
 
 /** Everything the dock shows, read once when the page opens. Until it arrives
  *  (or if it can't) there are only the dock's own buttons. */
-function useDock(auth: Auth) {
+function useDock(auth: Auth, phone: boolean) {
   const api = useApi(auth);
   const [me, setMe] = useState<Me | null>(null);
   const [added, setAdded] = useState<Added[]>([]);
@@ -174,8 +174,10 @@ function useDock(auth: Auth) {
     const canAutomate = me.role === "admin" || me.can_use_automations === true;
     const all = new Map<string, NavApp>([...visibleCoreApps({ hidden: settings?.hidden_nav, canAutomate }), ...visibleBuiltInApps({ porch })].map((a) => [a.id, a]));
     for (const a of added) all.set(a.kind, { id: a.kind, name: a.name, icon: `/item-icons/${a.kind}-192.png`, glyph: itemIcon(a.icon), to: `/apps/${a.kind}` });
-    return dockIds(settings?.nav_apps).map((id) => all.get(id)).filter((a): a is NavApp => Boolean(a));
-  }, [me, settings, added, porch]);
+    const ids = dockIds(settings?.nav_apps);
+    const docked = ids.map((id) => all.get(id)).filter((a): a is NavApp => Boolean(a));
+    return phone ? barApps(docked, ids, [...all.values()]) : docked;
+  }, [me, settings, added, porch, phone]);
 
   return { me, apps, unread, badges: useBadges(api, apps), icons: settings?.nav_app_icons ?? "color", names: settings?.dock_names ?? true };
 }
@@ -183,7 +185,7 @@ function useDock(auth: Auth) {
 /** The vault page inside Promptly: a page in Promptly's frame, with its dock. */
 export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactNode }) {
   const phone = useMedia(PHONE);
-  const dock = useDock(auth);
+  const dock = useDock(auth, phone);
   const [width, setWidth] = useState(window.innerWidth);
   const [low, setLow] = useState(isLow);
   // The vault's phone header shows the way back when it's on screen; otherwise
@@ -212,7 +214,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
   }, [room]);
 
   const slot = named ? 68 : 52;
-  const fits = phone ? 2 : Math.max(2, Math.floor((width - 330 - slot * 3) / slot));
+  const fits = phone ? barFits(width, false) : Math.max(2, Math.floor((width - 330 - slot * 3) / slot));
   const here = BUILT_IN_APPS.find((a) => a.id === "passwords")!;
   const pinned = dock.apps.slice(0, fits);
   // This is the open one: in the dock too while you're here.

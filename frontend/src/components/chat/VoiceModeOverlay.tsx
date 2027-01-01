@@ -11,6 +11,7 @@ import { useTextToSpeech, type TtsStream } from "@/hooks/useTextToSpeech";
 import { useChatStore } from "@/store/chatStore";
 import { cn } from "@/utils/cn";
 import { markdownToSpeech, stripInlineCitations } from "@/utils/speechText";
+import { NoModel } from "@/components/shared/NoModel";
 
 /**
  * Half-duplex voice mode (Voice Phase 2).
@@ -629,9 +630,7 @@ export function VoiceModeOverlay({
         </p>
 
         {!modelReady && (
-          <p className="text-xs text-[var(--text-muted)]">
-            Configure a model in the Models tab to use voice mode.
-          </p>
+          <NoModel size="sm" className="max-w-xs text-center" onGo={onClose} />
         )}
       </div>
     </div>,

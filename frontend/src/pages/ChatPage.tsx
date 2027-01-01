@@ -1639,13 +1639,13 @@ export function ChatPage({
               placeholder={
                 talkOpen
                   ? "Talking. Use Type instead in the Talk panel."
-                  : selectedModel
+                  : modelStatus !== "none"
                   ? // The @-hint wraps the single-row mobile composer onto
                     // two lines — keep it desktop-only.
                     isMobile
                     ? "Message Promptly..."
                     : "Message Promptly... (@ to reference a chat)"
-                  : "Configure a model in the Models tab first"
+                  : "Promptly's AI isn't set up yet"
               }
             />
           ) : (

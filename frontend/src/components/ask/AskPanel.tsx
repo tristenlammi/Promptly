@@ -9,7 +9,6 @@ import { AttachmentPickerModal, type AttachedFile } from "@/components/chat/Atta
 import { AnswerActs } from "@/components/chat/answerActs";
 import { ChatWindow } from "@/components/chat/ChatWindow";
 import { WorkspaceProposalsPanel } from "@/components/chat/WorkspaceProposalsPanel";
-import { Button } from "@/components/shared/Button";
 import { Composer } from "@/components/shared/Composer";
 import { IconButton } from "@/components/shared/IconButton";
 import { Menu } from "@/components/shared/Menu";
@@ -21,10 +20,10 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { useAllApps } from "@/items/navApps";
 import { useOpenEditor, type EditorAiHooks } from "@/lib/editorAiBridge";
-import { useAuthStore } from "@/store/authStore";
 import { ChatStoreContext } from "@/store/chatStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
+import { NoModel } from "@/components/shared/NoModel";
 
 import { usePageActs } from "./acts";
 import type { AskPage } from "./context";
@@ -373,17 +372,10 @@ function Seeing({ name, taken, onToggle }: { name: string; taken: boolean; onTog
 
 function Empty({ ideas, onPick }: { ideas: string[]; onPick: (idea: string) => void }) {
   const models = useAvailableModels();
-  const admin = useAuthStore((s) => s.user?.role === "admin");
-  const navigate = useNavigate();
   if (models.data && models.data.length === 0)
     return (
       <div className="ask-ideas">
-        <p className="ask-none">{admin ? "Ask needs an AI model before it can answer." : "Ask can't answer yet: there is no AI model. Whoever runs your Promptly can add one."}</p>
-        {admin && (
-          <Button size="sm" onClick={() => navigate("/settings/server/models")}>
-            Add a model
-          </Button>
-        )}
+        <NoModel size="sm" className="text-center" />
       </div>
     );
   return (
@@ -397,7 +389,7 @@ function Empty({ ideas, onPick }: { ideas: string[]; onPick: (idea: string) => v
   );
 }
 
-/** Open in Chats, and the ones before this one. */
+/** Open as a page in Ask, and the ones before this one. */
 function More({ engine, some, onChats }: { engine: ReturnType<typeof useAskEngine>; some: boolean; onChats: (to: string) => void }) {
   const [open, setOpen] = useState(false);
   const at = useRef<HTMLSpanElement>(null);
@@ -417,7 +409,7 @@ function More({ engine, some, onChats }: { engine: ReturnType<typeof useAskEngin
         label="More"
         className="max-w-[300px]"
         items={[
-          { label: "Open in Chats", icon: MessagesSquare, disabled: !some, onSelect: () => void chats() },
+          { label: "Open as a page", icon: MessagesSquare, disabled: !some, onSelect: () => void chats() },
           { type: "divider" },
           { type: "label", label: "Earlier" },
           ...(earlier ?? []).slice(0, 8).map((e) => ({ id: e.id, label: e.title || "Untitled", icon: History, onSelect: () => engine.carryOn(e.id) })),

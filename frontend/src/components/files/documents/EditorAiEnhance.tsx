@@ -16,6 +16,7 @@ import {
   rangeUnchanged,
   type PendingRange,
 } from "@/lib/pendingRange";
+import { noModelWords } from "@/lib/noModel";
 
 /**
  * "Enhance" the current selection with AI. Rather than silently overwriting,
@@ -109,7 +110,7 @@ export function EditorAiEnhance({
     const plain = editor.state.doc.textBetween(from, to, "\n").trim();
     if (!plain) return;
     if (!providerId || !modelId) {
-      toast.error("No AI model is available to you yet. Ask an admin to add one.");
+      toast.error(noModelWords());
       return;
     }
     // HTML keeps the structure; when that's over the limit, plain text

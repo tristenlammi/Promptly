@@ -11,6 +11,7 @@ import { cn } from "@/utils/cn";
 const WHAT: Record<AdminNoticeKind, string> = {
   password_reset: "reset your password",
   email_changed: "changed your email address",
+  back_in_used: "made you a link, and a new password was chosen with it",
   role_changed: "changed your role",
   mfa_reset: "turned off your two-step verification",
   sso_linked: "linked single sign-on to your account",

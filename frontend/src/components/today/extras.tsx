@@ -4,13 +4,11 @@ import { Link } from "react-router-dom";
 import { Download, X } from "lucide-react";
 
 import { authApi } from "@/api/auth";
-import { JOIN_SETUP_KEY, joinApi } from "@/api/invites";
 import { recentsApi } from "@/api/recents";
 import { SETUP_QUERY_KEY, setupApi, type SetupChecklist, type SetupRow } from "@/api/setup";
 import { IconButton } from "@/components/shared/IconButton";
 import { ProgressBar } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
-import { whatIsLeft } from "@/join/plan";
 import { desktopInfo } from "@/lib/desktop";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import { useAuthStore } from "@/store/authStore";
@@ -112,36 +110,6 @@ export function useSetupTile(on: boolean): Def | undefined {
   };
 }
 
-/** For someone who joined with an invite and put some of the setup off. */
-export function useJoiningTile(on: boolean): Def | undefined {
-  const joining = useAuthStore((s) => s.user?.settings?.joining);
-  const patchSettings = useAuthStore((s) => s.patchSettings);
-  const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: JOIN_SETUP_KEY, queryFn: joinApi.setup, enabled: !!joining && on, staleTime: 60_000 });
-  if (!on || !joining || !data?.card) return undefined;
-  const dismiss = async () => {
-    try {
-      qc.setQueryData(JOIN_SETUP_KEY, await joinApi.dismiss());
-      patchSettings({ joining: undefined });
-    } catch {
-      toast.error("Couldn't save that. Try again in a moment.");
-    }
-  };
-  return {
-    w: 1,
-    h: 2,
-    full: true,
-    fixed: true,
-    body: () => (
-      <div data-testid="today-joining-card" className="grid">
-        <Tile title="Finish setting up" to="/welcome" aside={<IconButton label="Don't show this again" icon={X} onClick={() => void dismiss()} className="!-my-2 !-mr-2" />}>
-          <p className="tl-say">Still to do: {whatIsLeft(data.steps)}.</p>
-        </Tile>
-      </div>
-    ),
-  };
-}
-
 const NUDGE = "promptly.today.install-nudge.dismissed";
 function nudgedBefore(): boolean {
   try {
@@ -192,7 +160,7 @@ export function useInstallTile(on: boolean): Def | undefined {
 // ------------------------------------------------------------ to begin with
 
 const BEGIN: { key: string; app: string; title: string; words: string; foot: string; to: string; unless: string[] }[] = [
-  { key: "begin-chat", app: "chat", title: "Ask Promptly", words: "Anything you'd like to know, or have done", foot: "Start a chat", to: "/chat?new=1", unless: [] },
+  { key: "begin-chat", app: "chat", title: "Ask", words: "Anything you'd like to know, or have done", foot: "Promptly answers", to: "/chat?new=1", unless: [] },
   { key: "begin-calendar", app: "calendar", title: "Calendar", words: "Put the first thing on it", foot: "Your day shows up here", to: "/calendar", unless: ["events"] },
   { key: "begin-notes", app: "notes", title: "Notes", words: "Write something down", foot: "Pin it, and it stays on this board", to: "/notes", unless: ["notes"] },
   { key: "begin-photos", app: "photos", title: "Photos", words: "Bring your pictures", foot: "From your phone or computer", to: "/photos", unless: ["photos"] },
@@ -201,9 +169,11 @@ const BEGIN: { key: string; app: string; title: string; words: string; foot: str
 
 /** A new person's board: a few places to begin, gone by themselves once the
  *  apps have something to say. */
-export function beginTiles(there: string[]): BoardTile[] {
+export function beginTiles(there: string[], firstDays: boolean): BoardTile[] {
   if (there.length > 3) return [];
-  return BEGIN.filter((b) => !b.unless.some((k) => there.includes(k)))
+  // The first days' own tile has those two already.
+  const own = ["begin-chat", "begin-photos"];
+  return BEGIN.filter((b) => !(firstDays && own.includes(b.key)) && !b.unless.some((k) => there.includes(k)))
     .slice(0, 5 - Math.min(2, there.length))
     .map((b) => ({
       key: b.key,

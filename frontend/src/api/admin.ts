@@ -380,6 +380,13 @@ export interface StorageHealth {
   runs: StorageCheckRun[];
 }
 
+export interface BackInLink {
+  url: string;
+  qr: string;
+  expires_at: string;
+  hours: number;
+}
+
 export const adminApi = {
   // ---------------- Users ----------------
   async listUsers(): Promise<AdminUser[]> {
@@ -533,6 +540,13 @@ export const adminApi = {
     const { data } = await apiClient.post<AdminUser>(
       `/admin/users/${id}/send-reset-link`
     );
+    return data;
+  },
+
+  /** A one-time link to choose a new password, for the admin to hand over.
+   *  Only in this answer; making another cancels it. */
+  async backInLink(id: string): Promise<BackInLink> {
+    const { data } = await apiClient.post<BackInLink>(`/admin/users/${id}/back-in-link`, { origin: location.origin });
     return data;
   },
 

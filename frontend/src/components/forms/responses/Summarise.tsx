@@ -2,7 +2,8 @@ import { Loader2, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 
 import { formsApi, type AnswerSummary } from "@/api/forms";
-import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
+import { useEditorModel } from "@/lib/editorModel";
+import { noModelWords } from "@/lib/noModel";
 import { apiErrorMessage } from "@/utils/apiError";
 
 /**
@@ -19,7 +20,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
   if (answered < 2) return null;
   const run = async () => {
     if (!providerId || !modelId) {
-      setError(NO_MODEL_MESSAGE);
+      setError(noModelWords());
       return;
     }
     setBusy(true);

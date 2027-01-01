@@ -142,7 +142,7 @@ function Inside({ close }: { close: () => void }) {
       const file = m.file;
       rows.push({
         ...m,
-        group: whole ? m.group : dates ? `Chats, ${dates.label}` : "Yours",
+        group: whole ? m.group : dates ? `Ask, ${dates.label}` : "Yours",
         run: file && (() => void (openFile(file, go) || go(`/files/f/${file.id}`))),
       });
     }
