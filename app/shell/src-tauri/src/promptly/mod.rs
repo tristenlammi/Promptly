@@ -153,10 +153,9 @@ const SIZE_BACK: &str = r#"addEventListener("keydown", function (e) {
   tauri.invoke("desktop_size").catch(function () {});
 });"#;
 
-/// A Mac's web view does nothing when a page asks to be printed. So the page goes to an address
-/// that is none, which `navigating` takes for the wish it is.
 #[cfg(target_os = "macos")]
-const PRINT: &str = r#"window.print = function () { location.href = "promptly-print:"; };"#;
+const PRINT: &str = include_str!("print_mac.js");
+/// Where a page goes that wants to be printed (`print_mac.js`).
 const PRINTS: &str = "promptly-print";
 
 /// What the app's page is told (`promptly.state()` and the `pp-shell:promptly` event).

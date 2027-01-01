@@ -242,7 +242,8 @@ openssl-devel libxdo-devel`, plus the C toolchain. The `.deb` depends on
 There is no Mac to build on: GitHub's are the build machine (`.github/workflows/mac.yml`, on each
 push to `mac-app` and `main` that touches `app/`). It runs the Rust tests, the UI's checks and the
 core journey, builds `Promptly.app` and the `.dmg`, opens the app as the Finder does
-(`scripts/mac-open.sh`) and keeps a picture of it. From macOS 14, for Apple silicon.
+(`scripts/mac-open.sh`), uses it with the keys, the menus and the Dock in front of a stand-in for a
+server (`scripts/mac-use.sh`) and keeps the pictures. From macOS 14, for Apple silicon.
 
 The app is signed "ad hoc", which a Mac needs to run it at all. On another Mac it opens only after
 the person allows it in System Settings, Privacy & Security; and as each build counts as another
@@ -255,7 +256,17 @@ There is no browser side. What the system does in another way there:
 - **Ending**: ⌘Q, the Dock and shutting down do not ask the app first, so the engine is stopped in
   `lifecycle::exiting`. After a crash a small watchdog beside each agent ends it
   (`crates/proc/src/parent_death_mac.rs`).
-- **Pictures of a page** are asked of the web view itself (`src-tauri/src/capture_mac.rs`).
+- **The window**: its three buttons stand in the page's own top row, which is the title bar
+  (`as_on_a_mac` in `window.rs`). Closing it leaves the app running, and the Dock opens it again.
+- **The menus** at the top of the screen (`menubar.rs`). A key that stands in one never reaches a
+  page, so `ui/src/lib/keys/reserved.ts` lists them and a test holds the app's own keys against it.
+- **What a page keeps** (the sign-in) goes by a number, not a folder: `window::store` makes one of
+  the folder it would have been.
+- **What the web view leaves to the app**: downloads, printing, the microphone and the camera
+  (`as_on_a_mac` in `promptly/mod.rs`), and noticing that a server is gone (`mac/loads.rs`).
+- **The system itself** is asked in `src-tauri/src/mac/`: notifications, opening at sign-in (the
+  list of login items) and pictures of a page.
+- **Icons**: `icon.icns` is made from `mac.svg`, and `menubar.png` from `menubar.svg`.
 - **What plugins sign in with** is in the keychain (`crates/engine/src/plugins/keychain.rs`).
 - **Git**: without Apple's developer tools `/usr/bin/git` only opens a window that offers them, so
   it is not run (`crates/proc/src/mac_git.rs`).

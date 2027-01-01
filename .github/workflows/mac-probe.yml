@@ -2,7 +2,7 @@ name: Mac probe
 on:
   push:
     branches: [mac-app]
-    paths: [".github/mac-probe.sh", ".github/workflows/mac-probe.yml"]
+    paths: ["app/scripts/mac-use.sh", "app/scripts/mac-server.py", ".github/workflows/mac-probe.yml"]
 permissions:
   contents: read
   actions: read
@@ -16,11 +16,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run="$(gh run list --workflow 'Mac app' --branch mac-app --status success -L 1 --json databaseId -q '.[0].databaseId')"
+          run="$(gh api 'repos/${{ github.repository }}/actions/artifacts?name=mac-app&per_page=1' -q '.artifacts[0].workflow_run.id')"
           gh run download "$run" -n mac-app -D dmg
           hdiutil attach -nobrowse -mountpoint /tmp/promptly "$(find dmg -name '*.dmg' | head -1)"
           cp -R /tmp/promptly/Promptly.app /Applications/
-      - run: bash .github/mac-probe.sh /Applications/Promptly.app "$RUNNER_TEMP/seen"
+      - run: app/scripts/mac-use.sh /Applications/Promptly.app "$RUNNER_TEMP/seen"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

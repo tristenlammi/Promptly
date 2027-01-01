@@ -180,6 +180,10 @@ jobs:
       - name: Open it
         run: ./scripts/mac-open.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen"
 
+      - name: Use it
+        if: ${{ !cancelled() }}
+        run: ./scripts/mac-use.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen/used"
+
       - name: Keep the pictures and the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

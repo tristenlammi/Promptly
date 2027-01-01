@@ -17,6 +17,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 /// The entry's name: the app's identifier, so it cannot collide with another program's.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub const ENTRY: &str = "org.promptly.projects";
 #[cfg(windows)]
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
