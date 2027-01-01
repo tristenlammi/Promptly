@@ -9,10 +9,19 @@ import { inBackend } from "../lib/stack";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-/** They first saw Today this many days ago. */
+/** As if everything they've done on Today so far was this many days ago. */
 function daysLater(name: string, days: number) {
   inBackend(`
-await db.execute(text("update member_setups set first_until = first_until - make_interval(days => ${days}), created_at = created_at - make_interval(days => ${days}), offered_at = offered_at - make_interval(days => ${days}) where user_id = (select id from users where username = '${name}')"))
+from datetime import datetime, timedelta
+from sqlalchemy import select
+from app.auth.models import User
+from app.invites.models import MemberSetup
+ago = timedelta(days=${days})
+row = await db.scalar(select(MemberSetup).join(User, User.id == MemberSetup.user_id).where(User.username == "${name}"))
+row.created_at -= ago
+if row.first_until:
+    row.first_until -= ago
+row.offers = {k: {**v, "at": (datetime.fromisoformat(v["at"]) - ago).isoformat()} if v.get("at") else v for k, v in row.offers.items()}
 `);
 }
 

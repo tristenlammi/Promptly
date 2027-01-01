@@ -11,7 +11,7 @@
 // Only web builds import this file (main.tsx), and only when the vault is
 // opened inside Promptly: never in the installed Passwords app, the extension
 // or the desktop app.
-import { House, LayoutGrid, Sparkles } from "lucide-react";
+import { House, LayoutGrid, Search } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppFace, dockLabel, isLow, PlainFace, shortName } from "../../components/frame/dockParts";
@@ -253,7 +253,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
               in the vault, and the box never does.) */}
           <span className="dock-asks" data-small={small || undefined}>
             <a href="/today?search=1" className="dock-ask" aria-label={small ? "Ask or find anything" : undefined}>
-              <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+              <Search className="h-[17px] w-[17px]" aria-hidden />
               <span>{phone || small ? "Ask or find" : "Ask or find anything"}</span>
             </a>
           </span>

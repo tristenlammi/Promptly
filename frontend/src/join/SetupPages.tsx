@@ -98,7 +98,8 @@ function Pages({ data }: { data: MySetup }) {
   // Decided once, so the bar along the top never jumps about.
   const [handedOver] = useState(() => params.get("phone") === "1" && here.device !== "computer");
   const [plan] = useState(() => planFor(data.steps, here, handedOver));
-  const [picture, setPicture] = useState(() => params.get("hello") === "1" && !me?.avatar_url);
+  const [hello] = useState(() => params.get("hello") === "1" && !me?.avatar_url);
+  const [picture, setPicture] = useState(hello);
   const [passed, setPassed] = useState<ReadonlySet<Screen>>(new Set());
   const [phone, setPhone] = useState(false);
   const pass = useCallback((k: Screen) => setPassed((p) => new Set(p).add(k)), []);
@@ -146,8 +147,10 @@ function Pages({ data }: { data: MySetup }) {
   // Coming back to it (after the phone dropped the page), what they had
   // already been through still counts.
   const [before] = useState(() => (data.finished || handedOver ? 0 : answeredHere(data.steps, here)));
-  const total = before + plan.length;
-  const bar = { filled: before + plan.filter((k) => passed.has(k) || k === ticked).length, total };
+  // Their picture is a page like the others.
+  const first = data.finished || handedOver ? 0 : 1;
+  const total = first + before + plan.length;
+  const bar = { filled: (picture ? 0 : first) + before + plan.filter((k) => passed.has(k) || k === ticked).length, total };
   const aside =
     current || picture ? (
       <button type="button" onClick={() => void leave()} className="shrink-0 rounded-lg py-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">

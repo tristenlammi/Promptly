@@ -51,7 +51,8 @@ export function beginningTile(data: TodayBeginning): Def {
   const extra = [data.photo, data.ask].filter(Boolean).length;
   return {
     w: 2,
-    h: (data.people.length ? 3 : 1) + (extra ? 2 : 1),
+    // At least; it grows with what's in it.
+    h: (data.people.length ? 2 : 1) + (extra ? 2 : 0),
     full: true,
     fixed: true,
     hugs: true,

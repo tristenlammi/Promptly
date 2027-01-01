@@ -91,7 +91,7 @@ export function InvitePeople() {
   };
 
   // Joined, and been through the setup: they're simply in the list of users below.
-  const current = invites.filter((i) => i.state !== "joined" || (!i.finished && i.steps.some((s) => s.state !== "done")));
+  const current = invites.filter((i) => i.state !== "joined" || (!i.finished && i.steps.some((s) => s.key !== "app" && s.state !== "done")));
   const [all, setAll] = useState(false);
   const shown = all ? current : current.slice(0, FEW);
 
@@ -151,11 +151,13 @@ export function InvitePeople() {
 
 function InviteRow({ invite, onNewLink, onTakeBack }: { invite: Invite; onNewLink: () => void; onTakeBack: () => void }) {
   const joined = invite.state === "joined";
-  const done = invite.steps.filter((s) => s.state === "done").length;
-  const left = invite.steps.filter((s) => s.state !== "done").map((s) => STEP_WORDS[s.key]);
+  // The app is only asked for on a phone that needs it, so it isn't a loose end.
+  const steps = invite.steps.filter((s) => s.key !== "app" || s.state === "done");
+  const done = steps.filter((s) => s.state === "done").length;
+  const left = steps.filter((s) => s.state !== "done").map((s) => STEP_WORDS[s.key]);
   const words = joined
-    ? done === 0
-      ? "Joined. Nothing set up yet"
+    ? left.length === 0
+      ? "Joined"
       : `Joined. Still to do: ${left.join(", ")}`
     : invite.state === "expired"
       ? "Not used, and the link is too old now"
@@ -182,10 +184,10 @@ function InviteRow({ invite, onNewLink, onTakeBack }: { invite: Invite; onNewLin
         <div
           className="flex w-24 shrink-0 gap-1"
           role="img"
-          aria-label={`${done} of ${invite.steps.length} done`}
-          title={`${done} of ${invite.steps.length} done`}
+          aria-label={`${done} of ${steps.length} done`}
+          title={`${done} of ${steps.length} done`}
         >
-          {invite.steps.map((s) => (
+          {steps.map((s) => (
             <span
               key={s.key}
               className={cn("h-1.5 flex-1 rounded-full", s.state === "done" ? "bg-[var(--accent)]" : "bg-[var(--surface-2)]")}

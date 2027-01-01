@@ -82,7 +82,8 @@ export function JoinPage() {
 
   if (me && (!ticket || ticket.kind === "phone")) {
     forgetTicket();
-    return <Navigate to="/welcome" replace />;
+    // Signing in draws this once more before ``arrive`` has gone anywhere.
+    return <Navigate to={ticket ? "/welcome?phone=1" : "/welcome"} replace />;
   }
 
   if (problem) {

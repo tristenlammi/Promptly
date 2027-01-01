@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, ChevronDown, Globe, ListPlus, Loader2, Mic, Plus, Sparkles, SquarePen, X } from "lucide-react";
+import { CalendarPlus, ChevronDown, Globe, ListPlus, Loader2, Mic, Plus, Search, Sparkles, SquarePen, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -263,7 +263,7 @@ function Inside({ close }: { close: () => void }) {
         </div>
       )}
       <div className="bx-in">
-        {busy && q ? <Loader2 className="bx-busy" aria-hidden /> : <Sparkles aria-hidden />}
+        {busy && q ? <Loader2 className="bx-busy" aria-hidden /> : <Search aria-hidden />}
         <input
           ref={input}
           data-autofocus

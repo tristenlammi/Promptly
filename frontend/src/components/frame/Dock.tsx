@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Sparkles, Tag, Tags } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Search, Tag, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
@@ -288,7 +288,7 @@ export function Dock() {
         {!phone && live && <LivePill cards={cards} />}
         <span className="dock-asks" data-small={small || undefined}>
           <button type="button" onClick={() => openBox()} aria-label={small ? "Ask or find anything" : undefined} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
-            <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+            <Search className="h-[17px] w-[17px]" aria-hidden />
             <span>{phone || small ? "Ask or find" : "Ask or find anything"}</span>
           </button>
           {!phone && (

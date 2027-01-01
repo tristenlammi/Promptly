@@ -200,7 +200,7 @@ export interface Place {
 }
 
 export const PLACES: Place[] = [
-  { label: "Chat", to: "/chat", words: ["chat", "chats", "conversations"] },
+  { label: "Ask", to: "/chat", words: ["ask", "chat", "chats", "conversations"] },
   { label: "Today", to: "/today", words: ["today", "my day", "home", "my work", "cards", "shifts"] },
   { label: "Calendar", to: "/calendar", words: ["calendar", "cal", "events"] },
   { label: "Rooms", to: "/rooms", words: ["rooms", "room", "messages", "dms"] },
