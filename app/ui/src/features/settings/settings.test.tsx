@@ -320,6 +320,8 @@ describe("Providers", () => {
   it("shows rate-limit windows when known", async () => {
     render(page("providers"));
     await screen.findByRole("region", { name: "Claude Code" });
+    // What the page asks for itself, which would otherwise come after what is set here.
+    await screen.findByText("34% used");
     useProvidersStore.setState({
       limits: { claude: { provider_id: "claude", windows: [{ label: "5 hours", used_percent: 42, status: null, resets_at: Date.now() + 3_600_000, models: [] }] } },
     });
