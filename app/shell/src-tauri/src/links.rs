@@ -127,14 +127,18 @@ mod tests {
         assert_eq!(with(dir.join("notes.txt").to_str().unwrap()), None);
         assert_eq!(with(dir.join("gone.html").to_str().unwrap()), None);
         assert_eq!(with(r"\\server\share\a.html"), None);
-        for no in [
-            "file://server/share/a.html",
+        for no in ["file://server/share/a.html", "https://x.example/a.html"] {
+            assert!(!is_saved_page(&Url::parse(no).unwrap()), "{no}");
+        }
+        // Windows alone takes two strokes at the start for another computer, and has no file
+        // that is not on a drive.
+        for odd in [
             "file:////server/a.html",
             "file://///server/a.html",
             "file:///server/a.html",
-            "https://x.example/a.html",
         ] {
-            assert!(!is_saved_page(&Url::parse(no).unwrap()), "{no}");
+            let taken = is_saved_page(&Url::parse(odd).unwrap());
+            assert_eq!(taken, !cfg!(windows), "{odd}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

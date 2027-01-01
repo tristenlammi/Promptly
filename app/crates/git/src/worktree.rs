@@ -265,7 +265,9 @@ async fn nothing_lost(
     }
     let mut kept = Vec::new();
     for name in ignored {
-        if !made_again(&name) && !same_file(&repo.join(&name), &path.join(&name)).await {
+        let here = path.join(&name);
+        if !made_again(&name) && !is_link(&here).await && !same_file(&repo.join(&name), &here).await
+        {
             kept.push(name);
         }
     }
@@ -329,6 +331,14 @@ fn made_again(name: &str) -> bool {
         || (name.ends_with('/') && FOLDERS.contains(&last.trim_end_matches('/')))
         || FILES.contains(&last)
         || ENDINGS.iter().any(|e| last.ends_with(e))
+}
+
+/// Whether it only leads to something that lies elsewhere and stays there (a `node_modules` linked
+/// to the project's, which git does not count as a folder).
+async fn is_link(path: &Path) -> bool {
+    tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|m| m.is_symlink())
 }
 
 /// Whether two small files hold the same (a `.env` copied from the project).

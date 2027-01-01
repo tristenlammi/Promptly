@@ -40,14 +40,14 @@ impl Tree {
     }
 }
 
-/// Signal the shell's process group AND, on Linux, every process in the shell's session. An
+/// Signal the shell's process group AND, on Linux and a Mac, every process in the shell's session. An
 /// interactive shell does job control: each background job (`npm run dev &`) and each
 /// pipeline gets a process group of its own, so signalling the shell's group alone leaves
 /// them running. The pty makes the shell a session leader (session id == its pid), and a job
 /// stays in the session unless it calls `setsid` on purpose.
 #[cfg(unix)]
 fn signal_session(sid: i32, sig: i32) {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         // Never our own session.
         // Safety: getsid(0) only reads.
@@ -98,6 +98,23 @@ fn session_members(sid: i32) -> Vec<i32> {
         }
     }
     found
+}
+
+/// Pids of the processes whose session id is `sid`: a Mac lists every process, and says the
+/// session of each.
+#[cfg(target_os = "macos")]
+fn session_members(sid: i32) -> Vec<i32> {
+    // Safety: a null buffer only asks how many there are.
+    let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
+    // Room for those that start in between.
+    let mut pids = vec![0i32; usize::try_from(count).unwrap_or(0) + 64];
+    let bytes = std::mem::size_of_val(pids.as_slice());
+    // Safety: the buffer is ours and as long as is said.
+    let count = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes as i32) };
+    pids.truncate(usize::try_from(count).unwrap_or(0));
+    // Safety: getsid only reads.
+    pids.retain(|pid| *pid > 1 && unsafe { libc::getsid(*pid) } == sid);
+    pids
 }
 
 #[cfg(unix)]

@@ -624,7 +624,13 @@ describe("documents", () => {
 describe("status line", () => {
   it("shows the context meter from the chat's usage and the workspace", async () => {
     await renderComposer("t-pagination");
-    expect(screen.getByRole("meter", { name: "Context used" })).toHaveAttribute("aria-valuenow", "12");
+    // The chat's turn is running, and on a slow computer it ends, and adds to this, before here.
+    const meter = screen.getByRole("meter", { name: "Context used" });
+    await waitFor(() => {
+      const usage = useThreadDetailStore.getState().details["t-pagination"]!.data!.thread.usage!;
+      expect(meter).toHaveAttribute("aria-valuenow", String(Math.round((usage.context_used! / usage.context_window!) * 100)));
+    });
+    expect(Number(meter.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(12);
     expect(screen.getByLabelText(/Workspace: Worktree, branch pp\/invoice-pagination/)).toBeInTheDocument();
   });
 });

@@ -333,8 +333,9 @@ mod tests {
         h.dir(".git");
         h.dir("build");
         h.call::<FilesWatch>(json!({})).await.unwrap();
+        // A Mac still tells of what was made just before (the `.gitignore` above).
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         let mut rx = h.events.subscribe();
-        tokio::time::sleep(Duration::from_millis(500)).await;
         std::fs::write(h.root().join(".git/index.lock"), "x").unwrap();
         std::fs::write(h.root().join("build/out.o"), "x").unwrap();
         std::fs::write(h.root().join(".a.txt.1.1.pp-tmp"), "x").unwrap();

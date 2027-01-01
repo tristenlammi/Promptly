@@ -442,6 +442,10 @@ pub struct Dirs {
 
 impl Dirs {
     pub fn new() -> Self {
+        // A Mac's temporary folder lies behind a link, and the engine answers with real paths.
+        #[cfg(unix)]
+        let root = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        #[cfg(windows)]
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("project")).unwrap();
         Self { root }

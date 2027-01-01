@@ -134,6 +134,8 @@ async function main() {
 
     await step("a tab, a pin and an archived project are still there after the engine restarts", async () => {
       const chooseFromMenu = async (item) => {
+        // A dialog that is going away takes the focus with it, back to where it was before.
+        await page.waitFor("the dialog to close", () => !document.querySelector('[role="dialog"]'));
         await page.eval(() => document.querySelector('button[aria-label="Actions for project"]').focus());
         await page.press("Enter");
         await page.waitFor("the project's menu", () => !!document.querySelector('[role="menu"]'));

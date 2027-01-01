@@ -37,7 +37,29 @@ fn processes() -> (HashMap<u32, (u32, String)>, Option<u32>) {
         }
         (map, helper)
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        let ps = std::process::Command::new("ps")
+            .args(["-axo", "pid=,ppid=,comm="])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("ps runs");
+        let helper = ps.id();
+        let out = ps.wait_with_output().expect("ps ends");
+        let mut map = HashMap::new();
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let mut parts = line.split_whitespace();
+            let mut number = || parts.next().and_then(|p| p.parse::<u32>().ok());
+            if let (Some(pid), Some(ppid)) = (number(), number()) {
+                // The program as it was started, which may be with its whole path.
+                let path = parts.collect::<Vec<_>>().join(" ");
+                let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+                map.insert(pid, (ppid, name));
+            }
+        }
+        (map, Some(helper))
+    }
+    #[cfg(target_os = "linux")]
     {
         let mut map = HashMap::new();
         for entry in std::fs::read_dir("/proc").unwrap().flatten() {
