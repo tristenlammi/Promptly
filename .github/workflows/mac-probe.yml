@@ -1,0 +1,28 @@
+name: Mac probe
+on:
+  push:
+    branches: [mac-app]
+    paths: [".github/mac-probe.sh", ".github/workflows/mac-probe.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The app as last built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="$(gh run list --workflow 'Mac app' --branch mac-app --status success -L 1 --json databaseId -q '.[0].databaseId')"
+          gh run download "$run" -n mac-app -D dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/promptly "$(find dmg -name '*.dmg' | head -1)"
+          cp -R /tmp/promptly/Promptly.app /Applications/
+      - run: bash .github/mac-probe.sh /Applications/Promptly.app "$RUNNER_TEMP/seen"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seen
+          path: ${{ runner.temp }}/seen
