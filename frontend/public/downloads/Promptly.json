@@ -1,7 +1,7 @@
 {
-  "version": "1.25.1",
-  "version_code": 45,
-  "size_bytes": 148475161,
-  "sha256": "aa152c73f463a0b1933c5ed1067fca1b79353d979b9326bd5b4d3feea044b8f1",
-  "url": "https://github.com/tristenlammi/Promptly/releases/download/v0.79.0/Promptly.apk"
+  "version": "1.26.0",
+  "version_code": 46,
+  "size_bytes": 148506129,
+  "sha256": "afd3698d4ec0944428d4267a0a1a030a022b5810d713c0bbe66661041a7096e2",
+  "url": "https://github.com/tristenlammi/Promptly/releases/download/v0.80.0/Promptly.apk"
 }

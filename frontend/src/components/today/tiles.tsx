@@ -345,7 +345,9 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
   const goals = health.goals.filter((g) => !(hideWater && g.metric === "water"));
   // A number with a daily goal shows how far along it is instead.
   const withGoal = new Set(health.goals.map((g) => g.metric));
-  const numbers = health.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric) && !(n.metric === "sleep" && health.night) && !withGoal.has(n.metric) && !(hideWater && n.metric === "water"));
+  // A watch's "heart" is the day's average: beside a resting heart rate it only confuses.
+  const rests = health.numbers.some((n) => n.metric === "resting_hr" && n.value);
+  const numbers = health.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric) && !(n.metric === "heart" && rests) && !(n.metric === "sleep" && health.night) && !withGoal.has(n.metric) && !(hideWater && n.metric === "water"));
   const next = health.appointments[0];
   const more = room.w > 1;
   // A tile that was made small keeps the weight, then how you feel, then the rest.
