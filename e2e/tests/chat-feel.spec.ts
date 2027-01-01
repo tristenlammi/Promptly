@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, ready, test } from "../fixtures";
 
@@ -67,31 +67,40 @@ test.describe("chat feel", () => {
     await expect(page.getByText("Edit & resend")).toBeVisible();
   });
 
-  test("a message's menu isn't cut off at the message's edge", async ({ alice: page }) => {
+  test("a message's menus aren't cut off, also right above the message box", async ({ alice: page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
     await newChat(page);
     await say(page, "first question");
     await say(page, "second question");
 
-    const message = userMsgs(page).first();
-    await message.getByRole("button", { name: "More actions" }).click();
-    const menu = message.getByRole("menu");
-    await expect(menu).toBeVisible();
-    // Off the message, as when reaching for the menu from elsewhere.
-    await page.mouse.move(0, 0);
-    // What's really on top at each item: clipped items aren't there to hit.
-    const reachable = await menu.getByRole("menuitem").evaluateAll((items) =>
-      items.map((el) => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3));
-      }),
-    );
-    expect(reachable.length).toBeGreaterThan(1);
-    expect(reachable).not.toContain(false);
-    const ends = await menu.evaluate((el) => [
-      el.getBoundingClientRect().bottom,
-      el.closest(".promptly-message")!.getBoundingClientRect().bottom,
-    ]);
-    expect(ends[0]).toBeGreaterThan(ends[1]); // it does hang past the edge
+    // What's really on top at its edges: a clipped menu isn't there to hit.
+    const whole = async (items: Locator) => {
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      await page.mouse.move(0, 0);
+      const there = () =>
+        menu.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.top + 3, r.top + r.height / 2, r.bottom - 3].map((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+        });
+      await expect.poll(there).toEqual([true, true, true]);
+      return items.count();
+    };
+    // The first under the top edge, the last right above the message box.
+    for (const message of [userMsgs(page).first(), userMsgs(page).last()]) {
+      await message.scrollIntoViewIfNeeded();
+      await message.getByRole("button", { name: "More actions" }).click();
+      expect(await whole(page.getByRole("menuitem"))).toBeGreaterThan(1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
+    const other = page.getByRole("button", { name: "Regenerate with a different model" }).last();
+    if (await other.count()) {
+      await other.click();
+      expect(await whole(page.getByRole("menuitemradio"))).toBeGreaterThan(1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
   });
 
   test("a question left without an answer can be sent again", async ({ alice: page }) => {

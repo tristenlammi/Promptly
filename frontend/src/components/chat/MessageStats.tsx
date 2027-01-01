@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Box, Clock, Coins, Cpu, Gauge, Info, Zap } from "lucide-react";
 
+import { Popover } from "@/components/shared/Popover";
 import { cn } from "@/utils/cn";
 import { formatUsd } from "@/utils/currency";
 
@@ -52,6 +54,8 @@ export function MessageStats({
   modelLabel,
   className,
 }: MessageStatsProps) {
+  const [over, setOver] = useState(false);
+  const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
   const ttft = formatMs(ttftMs);
   const total = formatMs(totalMs);
   const prompt = formatTokens(promptTokens);
@@ -177,8 +181,15 @@ export function MessageStats({
         className
       )}
     >
-      <span className="group/stats relative inline-flex">
+      <span
+        className="inline-flex"
+        onPointerEnter={() => setOver(true)}
+        onPointerLeave={() => setOver(false)}
+        onFocus={() => setOver(true)}
+        onBlur={() => setOver(false)}
+      >
         <button
+          ref={setBtn}
           type="button"
           className={cn(
             "inline-flex h-4 w-4 items-center justify-center rounded-full",
@@ -191,15 +202,13 @@ export function MessageStats({
         >
           <Info className="h-3 w-3" aria-hidden />
         </button>
-        <div
+        <Popover
+          open={over}
+          onClose={() => setOver(false)}
+          anchor={btn}
           role="tooltip"
-          className={cn(
-            "pointer-events-none absolute left-0 top-full z-20 mt-1.5",
-            "w-max min-w-[11rem] max-w-[18rem] rounded-card border shadow-lg",
-            "border-[var(--border)] bg-[var(--surface)] px-3 py-2",
-            "opacity-0 transition-opacity duration-100",
-            "group-hover/stats:opacity-100 group-focus-within/stats:opacity-100"
-          )}
+          focusOnOpen="none"
+          className="pointer-events-none w-max min-w-[11rem] max-w-[18rem] px-3 py-2"
         >
           <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
             Response stats
@@ -227,7 +236,7 @@ export function MessageStats({
               Usage screen has estimates for those.
             </div>
           )}
-        </div>
+        </Popover>
       </span>
     </span>
   );

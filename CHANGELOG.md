@@ -21,6 +21,10 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat: a message's menu, the model list beside Regenerate and a reply's details are no longer cut off by the message box.
+
 ## [0.80.1] - 2027-01-01
 
 ### Changed

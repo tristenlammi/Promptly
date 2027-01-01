@@ -11,7 +11,8 @@ import { useEffect, type RefObject } from "react";
  *   usePopoverDismiss(open, ref, () => setOpen(false));
  *   return <div ref={ref}>…</div>;
  *
- * Pair with `usePopoverFlip` for viewport-aware vertical placement.
+ * Only for a popover that nothing can cut off; otherwise use the shared
+ * `Popover` or `Menu`, which float over the page.
  */
 export function usePopoverDismiss(
   open: boolean,

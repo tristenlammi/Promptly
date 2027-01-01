@@ -70,7 +70,7 @@ import { useModelStore } from "@/store/modelStore";
 import { AnswerActs } from "./answerActs";
 import { UndoChanges } from "./UndoChanges";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { usePopoverFlip } from "@/hooks/usePopoverFlip";
+import { Menu, MenuButton } from "@/components/shared/Menu";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import { cn } from "@/utils/cn";
 
@@ -2050,131 +2050,26 @@ function MessageActionOverflow({
   onBranch?: () => Promise<void> | void;
   onDelete?: () => Promise<void> | void;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const flipUp = usePopoverFlip(open, btnRef, 220);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent | TouchEvent) => {
-      if (!wrapRef.current) return;
-      if (wrapRef.current.contains(e.target as Node)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("touchstart", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("touchstart", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={wrapRef} className="relative">
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "inline-flex items-center rounded-md px-1.5 py-1 text-xs transition",
-          "text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)]",
-          "dark:hover:bg-white/[0.06]",
-          open && "bg-black/[0.05] text-[var(--text)] dark:bg-white/[0.08]"
-        )}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="More actions"
-        title="More actions"
-      >
-        <MoreHorizontal className="h-3.5 w-3.5" />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className={cn(
-            "ui-pop ui-menu motion-pop-in absolute right-0 z-20 min-w-[150px]",
-            flipUp ? "bottom-full mb-1" : "top-full mt-1"
-          )}
-        >
-          {onRemember && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onRemember();
-              }}
-              className="ui-menu-row"
-            >
-              <Brain className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              Save to memory
-            </button>
-          )}
-          {onReadAloud && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onReadAloud();
-              }}
-              className="ui-menu-row"
-            >
-              <Volume2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              Read aloud
-            </button>
-          )}
-          {onEdit && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onEdit();
-              }}
-              className="ui-menu-row"
-            >
-              <Pencil className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              {editLabel}
-            </button>
-          )}
-          {onBranch && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                void onBranch();
-              }}
-              className="ui-menu-row"
-            >
-              <GitBranch className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              Branch from here
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                void onDelete();
-              }}
-              className="ui-menu-row text-[var(--danger-ink)]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete message
-            </button>
-          )}
-        </div>
+    <MenuButton
+      label="More actions"
+      className={cn(
+        "inline-flex items-center rounded-md px-1.5 py-1 text-xs transition",
+        "text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)]",
+        "dark:hover:bg-white/[0.06]",
+        "aria-expanded:bg-black/[0.05] aria-expanded:text-[var(--text)] dark:aria-expanded:bg-white/[0.08]"
       )}
-    </div>
+      items={[
+        onRemember && { label: "Save to memory", icon: Brain, onSelect: onRemember },
+        onReadAloud && { label: "Read aloud", icon: Volume2, onSelect: onReadAloud },
+        onEdit && { label: editLabel, icon: Pencil, onSelect: onEdit },
+        onBranch && { label: "Branch from here", icon: GitBranch, onSelect: () => void onBranch() },
+        onDelete && { label: "Delete message", icon: Trash2, danger: true, onSelect: () => void onDelete() },
+      ]}
+    >
+      <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
+      <span className="sr-only">More actions</span>
+    </MenuButton>
   );
 }
 
@@ -2187,10 +2082,9 @@ function MessageActionOverflow({
  *    so the user can re-run against a different provider/model
  *    combination without first touching the top-nav model selector.
  *
- *  The popover flips to align above the button when there's more
- *  room above than below — matters on the long conversations where
- *  the last assistant turn is near the bottom of the viewport and
- *  the popover would otherwise clip under the input bar.
+ *  Both this and the ⋯ menu are the shared Menu: it floats over the
+ *  page, so the edge of the conversation and the message box can't cut
+ *  it off.
  */
 function RegenerateControl({
   onRegenerate,
@@ -2205,29 +2099,7 @@ function RegenerateControl({
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const chevronRef = useRef<HTMLButtonElement | null>(null);
-  // Shared geometry helper: open the model list upward when the button
-  // is near the bottom of the viewport (long conversations).
-  const flipUp = usePopoverFlip(open, chevronRef);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (!wrapRef.current) return;
-      if (wrapRef.current.contains(e.target as Node)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const [chevron, setChevron] = useState<HTMLButtonElement | null>(null);
 
   const doRegenerate = async (override: RegenerateOverride | null) => {
     if (busy) return;
@@ -2242,7 +2114,7 @@ function RegenerateControl({
   const hasChoices = available.length > 1;
 
   return (
-    <div ref={wrapRef} className="relative inline-flex items-stretch">
+    <div className="inline-flex items-stretch">
       <button
         type="button"
         onClick={() => void doRegenerate(null)}
@@ -2265,7 +2137,7 @@ function RegenerateControl({
       </button>
       {hasChoices && (
         <button
-          ref={chevronRef}
+          ref={setChevron}
           type="button"
           onClick={() => setOpen((o) => !o)}
           disabled={busy}
@@ -2278,79 +2150,46 @@ function RegenerateControl({
             "disabled:cursor-not-allowed disabled:opacity-50"
           )}
           aria-label="Regenerate with a different model"
+          aria-haspopup="menu"
           aria-expanded={open}
           title="Regenerate with a different model"
         >
           <ChevronDown
             className={cn(
               "h-3 w-3 transition-transform",
-              open && !flipUp && "rotate-180",
-              open && flipUp && "-rotate-180"
+              open && "rotate-180"
             )}
           />
         </button>
       )}
-      {open && (
-        <div
-          role="menu"
-          className={cn(
-            "ui-pop ui-menu motion-pop-in absolute left-0 z-20 min-w-[240px] max-w-[320px]",
-            flipUp ? "bottom-full mb-1" : "top-full mt-1"
-          )}
-        >
-          <div
-            className={cn(
-              "px-3 pb-1 pt-1.5 text-xs font-semibold",
-              "text-[var(--text-muted)]"
-            )}
-          >
-            Try a different model
-          </div>
-          <ul className="max-h-60 overflow-y-auto">
-            {available.map((m) => {
-              const isCurrent =
-                m.provider_id === selectedProviderId &&
-                m.model_id === selectedModelId;
-              return (
-                <li key={`${m.provider_id}:${m.model_id}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // Also update the global model selector so the
-                      // conversation's "active model" readout matches
-                      // the reply the user just forced — less confusing
-                      // than silently diverging.
-                      setSelection(m.provider_id, m.model_id);
-                      setOpen(false);
-                      void doRegenerate({
-                        provider_id: m.provider_id,
-                        model_id: m.model_id,
-                      });
-                    }}
-                    className={cn(
-                      "ui-menu-row justify-between",
-                      "text-[var(--text)] transition",
-                    )}
-                    role="menuitem"
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">
-                        {m.display_name}
-                      </span>
-                      <span className="truncate text-xs text-[var(--text-muted)]">
-                        {m.provider_name}
-                      </span>
-                    </span>
-                    {isCurrent && (
-                      <Check className="h-4 w-4 shrink-0" />
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      <Menu
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={chevron}
+        label="Regenerate with a different model"
+        className="!max-h-[min(24rem,calc(100dvh-16px))] min-w-[240px] overflow-y-auto"
+        items={[
+          { type: "label", label: "Try a different model" },
+          ...available.map((m) => ({
+            id: `${m.provider_id}:${m.model_id}`,
+            text: m.display_name,
+            label: (
+              <span className="flex min-w-0 flex-col py-1">
+                <span className="truncate font-medium">{m.display_name}</span>
+                <span className="truncate text-xs text-[var(--text-muted)]">{m.provider_name}</span>
+              </span>
+            ),
+            checked: m.provider_id === selectedProviderId && m.model_id === selectedModelId,
+            onSelect: () => {
+              // Also update the global model selector so the conversation's
+              // "active model" readout matches the reply the user just
+              // forced — less confusing than silently diverging.
+              setSelection(m.provider_id, m.model_id);
+              void doRegenerate({ provider_id: m.provider_id, model_id: m.model_id });
+            },
+          })),
+        ]}
+      />
     </div>
   );
 }
