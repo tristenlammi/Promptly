@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
 const app = vi.hoisted(() => ({ info: null as { version: string; os: string } | null }));
@@ -25,6 +26,11 @@ const AGENTS = {
 
 let host: HTMLElement;
 let root: Root;
+let go: (to: string) => void;
+function Go() {
+  go = useNavigate();
+  return null;
+}
 async function open(files: Record<string, object> = ALL, agent = AGENTS.windows) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
   // A server without a file answers with a page of its own.
@@ -34,7 +40,10 @@ async function open(files: Record<string, object> = ALL, agent = AGENTS.windows)
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <GetPromptly kinds={["workout"]} install={() => {}} busy={false} standalone={false} />
+        <MemoryRouter>
+          <Go />
+          <GetPromptly kinds={["workout"]} install={() => {}} busy={false} standalone={false} />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
   });
@@ -49,7 +58,6 @@ const row = (id: string) => host.querySelector(`[data-testid="install-${id}"]`);
 afterEach(() => {
   close();
   app.info = null;
-  window.location.hash = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -108,9 +116,10 @@ test("the app someone is in says so, and only that one", async () => {
   expect(row("mac")!.textContent).not.toContain("You're using it right now");
 });
 
-test("a link to one of them opens its steps", async () => {
-  window.location.hash = "#iphone";
+test("a link to one of them opens its steps, also from the page itself", async () => {
   await open();
+  expect(row("iphone")!.textContent).not.toContain("Add to Home Screen");
+  act(() => go("#iphone"));
   expect(row("iphone")!.textContent).toContain("Add to Home Screen");
   expect(row("mac")!.textContent).not.toContain("Open Anyway");
 });

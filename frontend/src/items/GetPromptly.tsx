@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Download, Globe, Laptop, Loader2, Monitor, Smartphone, TabletSmartphone } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 
 import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { desktopInfo } from "@/lib/desktop";
@@ -176,10 +177,14 @@ interface SystemProps {
 
 function System({ id, icon, name, about, offer, href, file, note, action, steps, children }: SystemProps) {
   const row = useRef<HTMLLIElement>(null);
-  const [open, setOpen] = useState(() => window.location.hash === `#${id}`);
+  // `key` too: the same link again, after its steps were folded away.
+  const { hash, key } = useLocation();
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (window.location.hash === `#${id}`) row.current?.scrollIntoView?.({ block: "start" });
-  }, [id]);
+    if (hash !== `#${id}`) return;
+    setOpen(true);
+    row.current?.scrollIntoView?.({ block: "start" });
+  }, [id, hash, key]);
   return (
     <li ref={row} id={id} data-testid={`install-${id}`} className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
