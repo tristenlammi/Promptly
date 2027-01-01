@@ -8,6 +8,7 @@ it is to do next is put in `todo` there, one word.
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import unquote
 
 folder = Path(sys.argv[2])
@@ -84,4 +85,11 @@ class Answers(BaseHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Answers).serve_forever()
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # Without asking the network for this computer's name, for which a Mac asks the person.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+Server(("127.0.0.1", int(sys.argv[1])), Answers).serve_forever()

@@ -73,11 +73,17 @@ mark; page select; sleep 1; press c; press v; check "⌘C and ⌘V" 5 says "past
 
 page download; check "a file comes down" 10 grep -q "from the server" ~/Downloads/mac-use.txt
 page blob; check "a file made in the page comes down" 10 grep -q "made in the page" ~/Downloads/mac-use-made.txt
-mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"; sleep 1; pic badge
-page notify; sleep 2; pic notification-asked
-osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of window 1' 2>&1 | head -c 3000; echo
-osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get {role, subrole, description, name of actions} of UI elements of window 1' 2>&1 | head -c 3000; echo
-osascript -e 'tell application "System Events" to get name of every process whose background only is false or name contains "otif"' 2>&1; echo
+# GitHub's Macs have it switched off, and without it no one can be asked or told anything.
+if ! pgrep -x NotificationCenter >/dev/null; then
+  launchctl enable "gui/$UID/com.apple.notificationcenterui"
+  launchctl bootstrap "gui/$UID" /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
+  sleep 3
+fi
+pgrep -lx NotificationCenter
+badge() { osascript -e 'tell application "System Events" to tell process "Dock" to get value of attribute "AXStatusLabel" of UI element "Promptly" of list 1' 2>&1; }
+banner() { osascript -e 'tell application "System Events" to tell process "NotificationCenter" to get entire contents of window 1' 2>&1 | head -c 2500; echo; }
+mark; page badge; check "a number for the Dock" 5 says "desktop_badge null"; sleep 1; echo "badge: $(badge)"; pic badge
+page notify; sleep 2; pic notification-asked; banner
 sleep 2; page badge; page where; sleep 4; pic notification; grep '^desktop_notify\|^where' "$work/said" | sed 's/^/  /'
 
 page print; check "the page can be printed" 10 sheet; sleep 1; allow; sleep 1; pic print
