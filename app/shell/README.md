@@ -265,7 +265,9 @@ There is no browser side. What the system does in another way there:
 - **What the web view leaves to the app**: downloads, printing, the microphone and the camera
   (`as_on_a_mac` in `promptly/mod.rs`), and noticing that a server is gone (`mac/loads.rs`).
 - **The system itself** is asked in `src-tauri/src/mac/`: notifications, opening at sign-in (the
-  list of login items) and pictures of a page.
+  list of login items), pictures of a page and where the three buttons stand. The number on the
+  Dock shows only once the person has allowed notifications, so the first number asks too.
+- **Not there**: a page cannot ask where the person is (Maps), as the web view has no way for it.
 - **Icons**: `icon.icns` is made from `mac.svg`, and `menubar.png` from `menubar.svg`.
 - **What plugins sign in with** is in the keychain (`crates/engine/src/plugins/keychain.rs`).
 - **Git**: without Apple's developer tools `/usr/bin/git` only opens a window that offers them, so
