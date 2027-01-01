@@ -14,6 +14,8 @@ mod apart;
 mod autostart;
 mod browser;
 mod capture;
+#[cfg(target_os = "macos")]
+mod capture_mac;
 mod checks;
 mod commands;
 mod data_dir;

@@ -108,7 +108,51 @@ async fn take(w: &Webview, params: serde_json::Value) -> Result<String, String> 
     Ok(format!("data:image/jpeg;base64,{data}"))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+async fn take(w: &Webview, params: serde_json::Value) -> Result<String, String> {
+    use std::sync::{Arc, Mutex};
+
+    use base64::Engine as _;
+
+    use crate::capture_mac::{snapshot, Piece};
+    use crate::state::lock;
+
+    const FAILED: &str = "A picture could not be taken.";
+    let quality = params["quality"].as_f64().unwrap_or(80.0);
+    let piece = serde_json::from_value::<Area>(params["clip"].clone())
+        .ok()
+        .map(|a| Piece {
+            x: a.x,
+            y: a.y,
+            width: a.width,
+            height: a.height,
+            scale: a.scale,
+        });
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
+    let tx = Arc::new(Mutex::new(Some(tx)));
+    w.with_webview(move |webview| {
+        let Some(here) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        // SAFETY: on the main thread, where the web view lives; it is there for this call.
+        let view = unsafe { &*webview.inner().cast::<objc2_web_kit::WKWebView>() };
+        snapshot(view, here, piece, quality, move |picture| {
+            if let Some(tx) = lock(&tx).take() {
+                let _ = tx.send(picture);
+            }
+        });
+    })
+    .map_err(|_| FAILED.to_owned())?;
+    match tokio::time::timeout(std::time::Duration::from_secs(10), rx).await {
+        Ok(Ok(Some(picture))) => Ok(format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(picture)
+        )),
+        _ => Err(FAILED.into()),
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 async fn take(_w: &Webview, _params: serde_json::Value) -> Result<String, String> {
     Err("Pictures of the page are not available on this system yet.".into())
 }

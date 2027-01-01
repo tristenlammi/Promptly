@@ -237,6 +237,29 @@ Fedora: `webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-deve
 openssl-devel libxdo-devel`, plus the C toolchain. The `.deb` depends on
 `libwebkit2gtk-4.1-0`, `libgtk-3-0` and `libayatana-appindicator3-1`.
 
+### Mac
+
+There is no Mac to build on: GitHub's are the build machine (`.github/workflows/mac.yml`, on each
+push to `mac-app` and `main` that touches `app/`). It runs the Rust tests, the UI's checks and the
+core journey, builds `Promptly.app` and the `.dmg`, opens the app as the Finder does
+(`scripts/mac-open.sh`) and keeps a picture of it. From macOS 14, for Apple silicon.
+
+The app is signed "ad hoc", which a Mac needs to run it at all. On another Mac it opens only after
+the person allows it in System Settings, Privacy & Security; and as each build counts as another
+program, the keychain asks again after every update. Both end with an Apple Developer account.
+
+There is no browser side. What the system does in another way there:
+
+- **Programs** (`pp_proc::take_login_path`): the Dock gives an app next to no `PATH`, so the
+  person's shell is asked for theirs at the start, for at most 5 seconds.
+- **Ending**: ⌘Q, the Dock and shutting down do not ask the app first, so the engine is stopped in
+  `lifecycle::exiting`. After a crash a small watchdog beside each agent ends it
+  (`crates/proc/src/parent_death_mac.rs`).
+- **Pictures of a page** are asked of the web view itself (`src-tauri/src/capture_mac.rs`).
+- **What plugins sign in with** is in the keychain (`crates/engine/src/plugins/keychain.rs`).
+- **Git**: without Apple's developer tools `/usr/bin/git` only opens a window that offers them, so
+  it is not run (`crates/proc/src/mac_git.rs`).
+
 ## Security
 
 The page is local and bundled, but the shell treats it as able to be wrong:

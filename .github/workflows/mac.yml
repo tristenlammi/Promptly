@@ -169,6 +169,14 @@ jobs:
           lipo -archs "$app/Contents/MacOS/promptly"
           ls -l target/release/bundle/dmg
 
+      # Where a terminal finds it and the Dock does not: the folder is only named in the file the
+      # person's shell reads. Nobody signs in to it here.
+      - name: Install Claude Code for the person's shell alone
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agents" --no-audit --no-fund @anthropic-ai/claude-code
+          echo "export PATH=\"$RUNNER_TEMP/agents/node_modules/.bin:\$PATH\"" >> ~/.zprofile
+          zsh -l -c 'claude --version'
+
       - name: Open it
         run: ./scripts/mac-open.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen"
 

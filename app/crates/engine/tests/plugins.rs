@@ -562,6 +562,7 @@ async fn a_home_is_reached_at_its_own_address_and_its_key_goes_nowhere_else() {
 }
 
 /// Both programs, as they would be found on the computer.
+#[cfg(windows)]
 const PRETEND: &str = r#"
 const fs = require("fs"), args = process.argv.slice(2), env = process.env;
 const at = args.indexOf("--config");

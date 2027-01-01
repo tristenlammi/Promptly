@@ -10,6 +10,11 @@ publish = false
 name = "promptly"
 path = "src/main.rs"
 
+# A web view lives on the main thread, where the usual tests do not run.
+[[test]]
+name = "mac_picture"
+harness = false
+
 [features]
 # On by default so a plain `cargo build` / `cargo run` embeds the built UI (or the fallback
 # page) and serves it from the app's own origin. Turn it off (`--no-default-features`) to load
@@ -81,6 +86,12 @@ notify-rust = "=4.19.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { version = "0.15", default-features = false }
+# A picture of a page is asked of the web view itself. The same versions Tauri uses.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+objc2-web-kit = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GTK is already loaded by the web view; the XDG portal backend would add a D-Bus dependency.

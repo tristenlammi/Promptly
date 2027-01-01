@@ -133,15 +133,18 @@ async function main() {
     });
 
     await step("a tab, a pin and an archived project are still there after the engine restarts", async () => {
-      await page.eval(() => {
-        window.__keys = [];
-        for (const type of ["keydown", "keyup", "focusin", "click"])
-          document.addEventListener(type, (e) => window.__keys.push(`${type} ${e.key ?? ""} ${e.target.tagName} ${e.target.getAttribute?.("aria-label") ?? e.target.textContent?.slice(0, 20)}`), true);
-      });
       const chooseFromMenu = async (item) => {
-        // A dialog that is going away takes the focus with it, back to where it was before.
-        await page.waitFor("the dialog to close", () => !document.querySelector('[role="dialog"]'));
-        await page.eval(() => document.querySelector('button[aria-label="Actions for project"]').focus());
+        // A dialog that is going away takes the focus back to where it was before, and a list that
+        // is drawn again after a restart drops it: the button has it once it has kept it a while.
+        await page.waitFor("the focus on the project's menu button", () => {
+          const button = document.querySelector('button[aria-label="Actions for project"]');
+          const held = !!button && document.activeElement === button && !document.querySelector('[role="dialog"]');
+          if (!held) {
+            button?.focus();
+            window.__heldSince = Date.now();
+          }
+          return held && Date.now() - window.__heldSince > 300;
+        });
         await page.press("Enter");
         await page.waitFor("the project's menu", () => !!document.querySelector('[role="menu"]'));
         await page.waitFor(`"${item}" in the menu`, (n) => {
@@ -181,7 +184,7 @@ async function main() {
     // What the page showed when it failed, to see why.
     if (browser) {
       const seen = await browser.page
-        .eval(() => `${location.hash}, with the focus on <${document.activeElement?.tagName}> ${document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent.slice(0, 60)}\nkeys: ${window.__keys?.join("; ")}\n${(document.querySelector('[role="dialog"]') ?? document.body).innerText.slice(-1500)}`)
+        .eval(() => `${location.hash}, with the focus on <${document.activeElement?.tagName}> ${document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent.slice(0, 60)}\n${(document.querySelector('[role="dialog"]') ?? document.body).innerText.slice(-1500)}`)
         .catch(() => "(the page could not be read)");
       e.message += `\n--- the page at that moment ---\n${seen}`;
     }
