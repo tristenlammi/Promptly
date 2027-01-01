@@ -38,6 +38,7 @@ impl Launch {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
     Windows,
+    Mac,
     Unix,
 }
 
@@ -45,6 +46,8 @@ impl Platform {
     pub const fn current() -> Self {
         if cfg!(windows) {
             Platform::Windows
+        } else if cfg!(target_os = "macos") {
+            Platform::Mac
         } else {
             Platform::Unix
         }
@@ -157,7 +160,7 @@ pub fn split_command_line(s: &str) -> Result<Vec<String>, String> {
 }
 
 /// Show `path` in the system's file manager: a file is selected in its folder where the
-/// system can do that (Windows); a folder is opened. Elsewhere the file's folder is opened.
+/// system can do that (Windows, a Mac); a folder is opened. Elsewhere the file's folder is opened.
 pub fn reveal_command(platform: Platform, path: &Path, is_dir: bool) -> Launch {
     let p = path.to_string_lossy().into_owned();
     match platform {
@@ -167,6 +170,8 @@ pub fn reveal_command(platform: Platform, path: &Path, is_dir: bool) -> Launch {
             args: Vec::new(),
             raw_args: vec![format!("/select,\"{p}\"")],
         },
+        // `-R` for a folder too: some are programs, and would be started.
+        Platform::Mac => Launch::new("/usr/bin/open", vec!["-R".into(), "--".into(), p]),
         Platform::Unix => {
             let target = if is_dir {
                 p
@@ -184,6 +189,7 @@ pub fn default_command(platform: Platform, path: &Path) -> Launch {
     let p = path.to_string_lossy().into_owned();
     match platform {
         Platform::Windows => Launch::new("explorer.exe", vec![p]),
+        Platform::Mac => Launch::new("/usr/bin/open", vec!["--".into(), p]),
         Platform::Unix => Launch::new("xdg-open", vec![p]),
     }
 }
@@ -254,7 +260,37 @@ pub fn find_on_path(program: &str) -> Option<PathBuf> {
             }
         }
     }
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME").map(|h| Path::new(&h).join("Applications"));
+        let inside = in_its_app(program)?;
+        return [Some(PathBuf::from("/Applications")), home]
+            .into_iter()
+            .flatten()
+            .map(|apps| apps.join(inside))
+            .find(|p| is_executable_file(p));
+    }
     None
+}
+
+/// Where an editor's command lies in its app on a Mac: it is on the PATH only for who asked the
+/// editor to put it there.
+fn in_its_app(program: &str) -> Option<&'static str> {
+    Some(match program {
+        "code" => "Visual Studio Code.app/Contents/Resources/app/bin/code",
+        "cursor" => "Cursor.app/Contents/Resources/app/bin/cursor",
+        "windsurf" => "Windsurf.app/Contents/Resources/app/bin/windsurf",
+        "zed" => "Zed.app/Contents/MacOS/cli",
+        "subl" => "Sublime Text.app/Contents/SharedSupport/bin/subl",
+        "idea" => "IntelliJ IDEA.app/Contents/MacOS/idea",
+        "webstorm" => "WebStorm.app/Contents/MacOS/webstorm",
+        "pycharm" => "PyCharm.app/Contents/MacOS/pycharm",
+        "phpstorm" => "PhpStorm.app/Contents/MacOS/phpstorm",
+        "rubymine" => "RubyMine.app/Contents/MacOS/rubymine",
+        "goland" => "GoLand.app/Contents/MacOS/goland",
+        "clion" => "CLion.app/Contents/MacOS/clion",
+        "rider" => "Rider.app/Contents/MacOS/rider",
+        _ => return None,
+    })
 }
 
 #[cfg(unix)]
@@ -522,11 +558,33 @@ mod tests {
             (l.program.as_str(), l.args),
             ("xdg-open", vec!["/w/src/a b.rs".to_owned()])
         );
+        let l = reveal_command(Platform::Mac, f, false);
+        assert_eq!(
+            (l.program.as_str(), l.args),
+            (
+                "/usr/bin/open",
+                vec!["-R".to_owned(), "--".into(), "/w/src/a b.rs".into()]
+            )
+        );
+        let l = default_command(Platform::Mac, f);
+        assert_eq!(l.args, ["--", "/w/src/a b.rs"]);
         let l = default_command(Platform::Windows, Path::new(r"C:\w\a.pdf"));
         assert_eq!(
             (l.program.as_str(), l.args),
             ("explorer.exe", vec![r"C:\w\a.pdf".to_owned()])
         );
+    }
+
+    #[test]
+    fn every_known_editor_is_looked_for_in_its_app_on_a_mac() {
+        for editor in [
+            "vscode", "cursor", "windsurf", "zed", "sublime", "idea", "webstorm", "pycharm",
+            "phpstorm", "rubymine", "goland", "clion", "rider",
+        ] {
+            let (program, _) = cmd(editor, None).unwrap();
+            assert!(in_its_app(&program).is_some(), "{editor}");
+        }
+        assert_eq!(in_its_app("vim"), None);
     }
 
     #[test]

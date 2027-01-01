@@ -133,6 +133,11 @@ async function main() {
     });
 
     await step("a tab, a pin and an archived project are still there after the engine restarts", async () => {
+      await page.eval(() => {
+        window.__keys = [];
+        for (const type of ["keydown", "keyup", "focusin", "click"])
+          document.addEventListener(type, (e) => window.__keys.push(`${type} ${e.key ?? ""} ${e.target.tagName} ${e.target.getAttribute?.("aria-label") ?? e.target.textContent?.slice(0, 20)}`), true);
+      });
       const chooseFromMenu = async (item) => {
         // A dialog that is going away takes the focus with it, back to where it was before.
         await page.waitFor("the dialog to close", () => !document.querySelector('[role="dialog"]'));
@@ -176,7 +181,7 @@ async function main() {
     // What the page showed when it failed, to see why.
     if (browser) {
       const seen = await browser.page
-        .eval(() => `${location.hash}\n${(document.querySelector('[role="dialog"]') ?? document.body).innerText.slice(-1500)}`)
+        .eval(() => `${location.hash}, with the focus on <${document.activeElement?.tagName}> ${document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent.slice(0, 60)}\nkeys: ${window.__keys?.join("; ")}\n${(document.querySelector('[role="dialog"]') ?? document.body).innerText.slice(-1500)}`)
         .catch(() => "(the page could not be read)");
       e.message += `\n--- the page at that moment ---\n${seen}`;
     }

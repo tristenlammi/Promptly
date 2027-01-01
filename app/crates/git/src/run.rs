@@ -145,7 +145,11 @@ impl RunError {
         match self {
             RunError::Missing => ApiError::new(
                 GIT_NOT_INSTALLED,
-                "Git isn't installed on this computer, or it can't be found. Install it from https://git-scm.com and try again.",
+                if cfg!(target_os = "macos") {
+                    "Git isn't installed on this Mac. Open Terminal, run `xcode-select --install` and try again."
+                } else {
+                    "Git isn't installed on this computer, or it can't be found. Install it from https://git-scm.com and try again."
+                },
             ),
             RunError::TimedOut(secs) => ApiError::new(
                 "git_timeout",
@@ -182,6 +186,9 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    if !pp_proc::git_is_there() {
+        return Err(RunError::Missing);
+    }
     let mut cmd = command("git", dir);
     for var in INHERITED_GIT_VARS {
         cmd.env_remove(var);

@@ -40,6 +40,10 @@ tokio-tungstenite = "0.29"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 zeroize = "1"
 
+# ... and on a Mac in the keychain. The version native-tls uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
 [dev-dependencies]
 pp-provider-fake.workspace = true
 tempfile = "3"

@@ -1,6 +1,8 @@
 //! Which shell a terminal starts.
 
-use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "macos"))]
+use std::path::Path;
+use std::path::PathBuf;
 
 pub(crate) struct Shell {
     pub program: PathBuf,
@@ -50,14 +52,28 @@ pub(crate) fn pick() -> Shell {
     shell(cmd, &[])
 }
 
-/// `$SHELL`, else `/bin/bash`, else `/bin/sh`.
+/// `$SHELL`, else `/bin/bash` (a Mac: `/bin/zsh`), else `/bin/sh`. On a Mac a terminal's shell
+/// is a login shell, and people's files count on it.
 #[cfg(unix)]
 pub(crate) fn pick() -> Shell {
+    let args: &[&str] = if cfg!(target_os = "macos") {
+        &["-l"]
+    } else {
+        &[]
+    };
     if let Some(s) = std::env::var_os("SHELL").map(PathBuf::from) {
         if !s.as_os_str().is_empty() && s.is_file() {
-            return shell(s, &[]);
+            return shell(s, args);
         }
     }
+    #[cfg(target_os = "macos")]
+    return shell(PathBuf::from("/bin/zsh"), args);
+    #[cfg(not(target_os = "macos"))]
+    fallback()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fallback() -> Shell {
     let bash = Path::new("/bin/bash");
     if bash.is_file() {
         return shell(bash.to_path_buf(), &[]);

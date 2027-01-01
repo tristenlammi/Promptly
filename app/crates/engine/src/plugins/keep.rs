@@ -1,5 +1,5 @@
 //! What is kept of the plugins: a list anyone may read, and beside it, for each, what it
-//! signs in with, sealed for this Windows user.
+//! signs in with, sealed for this Windows user or in a Mac's keychain.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -97,21 +97,35 @@ pub fn settings(data: &Path, id: &str, text: &str) -> Result<String, String> {
     Ok(at.display().to_string())
 }
 
+#[cfg(windows)]
 const PURPOSE: &str = "Promptly/plugins";
 
+#[cfg(not(target_os = "macos"))]
 fn sealed(data: &Path, id: &str) -> PathBuf {
     dir(data).join(format!("{id}.key"))
 }
 
+#[cfg(target_os = "macos")]
+fn kept(data: &Path, id: &str) -> Option<Result<Vec<u8>, String>> {
+    super::keychain::get(data, id).map(Ok)
+}
+
+#[cfg(windows)]
+fn kept(data: &Path, id: &str) -> Option<Result<zeroize::Zeroizing<Vec<u8>>, String>> {
+    let bytes = std::fs::read(sealed(data, id)).ok()?;
+    Some(crate::dpapi::unprotect(&bytes, PURPOSE))
+}
+
+/// The file is the person's alone to read.
+#[cfg(target_os = "linux")]
+fn kept(data: &Path, id: &str) -> Option<Result<Vec<u8>, String>> {
+    std::fs::read(sealed(data, id)).ok().map(Ok)
+}
+
 pub fn secrets(data: &Path, id: &str) -> Secrets {
-    let Ok(bytes) = std::fs::read(sealed(data, id)) else {
+    let Some(plain) = kept(data, id) else {
         return Secrets::default();
     };
-    #[cfg(windows)]
-    let plain = crate::dpapi::unprotect(&bytes, PURPOSE);
-    // Elsewhere the file is the person's alone to read.
-    #[cfg(not(windows))]
-    let plain: Result<Vec<u8>, String> = Ok(bytes);
     plain
         .ok()
         .and_then(|p| serde_json::from_slice(&p).ok())
@@ -126,22 +140,51 @@ pub fn seal(data: &Path, id: &str, secrets: &Secrets) -> Result<(), String> {
         return forget(data, id);
     }
     let plain = serde_json::to_vec(secrets).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    return super::keychain::put(data, id, &plain);
     #[cfg(windows)]
-    let bytes = crate::dpapi::protect(&plain, PURPOSE)?;
-    #[cfg(not(windows))]
-    let bytes = {
-        let _ = PURPOSE;
-        plain
-    };
-    put(&sealed(data, id), &bytes)
+    let plain = crate::dpapi::protect(&plain, PURPOSE)?;
+    #[cfg(not(target_os = "macos"))]
+    put(&sealed(data, id), &plain)
 }
 
 pub fn forget(data: &Path, id: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(settings_at(data, id));
+    #[cfg(target_os = "macos")]
+    return super::keychain::forget(data, id);
+    #[cfg(not(target_os = "macos"))]
     match std::fs::remove_file(sealed(data, id)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(format!("What it signed in with could not be removed: {e}"))
         }
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_it_signs_in_with_is_kept_apart_and_goes_when_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path();
+        assert!(secrets(at, "a").values.is_empty());
+        forget(at, "a").unwrap();
+        let mut mine = Secrets::default();
+        mine.values.insert("KEY".into(), "s3cret-one".into());
+        seal(at, "a", &mine).unwrap();
+        mine.values.insert("KEY".into(), "s3cret-two".into());
+        seal(at, "a", &mine).unwrap();
+        assert_eq!(secrets(at, "a").values["KEY"], "s3cret-two");
+        // Each plugin and each data folder has its own.
+        assert!(secrets(at, "b").values.is_empty());
+        assert!(secrets(&at.join("other"), "a").values.is_empty());
+        // Only where nothing can seal it does it stand in a file as it is.
+        let written = std::fs::read(dir.path().join("plugins/a.key")).unwrap_or_default();
+        let open = String::from_utf8_lossy(&written).contains("s3cret");
+        assert_eq!(open, cfg!(target_os = "linux"));
+        forget(at, "a").unwrap();
+        assert!(secrets(at, "a").values.is_empty());
     }
 }

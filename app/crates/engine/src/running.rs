@@ -75,7 +75,111 @@ async fn listeners() -> Vec<Listener> {
         .collect()
 }
 
-#[cfg(not(windows))]
+/// Runs one of the system's own programs and gives what it printed.
+#[cfg(target_os = "macos")]
+async fn said(program: &str, args: &[&str]) -> String {
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args);
+    pp_proc::prepare(&mut cmd);
+    let limits = pp_proc::Limits {
+        time: LIMIT,
+        stdout: 4_000_000,
+        stderr: 10_000,
+    };
+    // `lsof` ends with an error when one of several things asked about is not there.
+    match pp_proc::run(cmd, None, limits).await {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
+        Err(_) => String::new(),
+    }
+}
+
+/// What `lsof -F` prints: a line `p<pid>`, then lines about that one until the next. Gives each
+/// line that starts with `field`, without it.
+#[cfg(any(test, target_os = "macos"))]
+fn fields(printed: &str, field: char) -> Vec<(u32, &str)> {
+    let mut pid = 0;
+    let mut found = Vec::new();
+    for line in printed.lines() {
+        if let Some(p) = line.strip_prefix('p') {
+            pid = p.parse().unwrap_or(0);
+        } else if let Some(value) = line.strip_prefix(field).filter(|_| pid > 0) {
+            found.push((pid, value));
+        }
+    }
+    found
+}
+
+#[cfg(target_os = "macos")]
+async fn listeners() -> Vec<Listener> {
+    let me = std::process::id();
+    let ports = said(
+        "/usr/sbin/lsof",
+        &["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"],
+    )
+    .await;
+    // "n*:5173", "n127.0.0.1:5173", "n[::1]:5173"
+    let mut open: Vec<(u32, u16)> = fields(&ports, 'n')
+        .into_iter()
+        .filter_map(|(pid, at)| Some((pid, at.rsplit_once(':')?.1.parse().ok()?)))
+        .filter(|(pid, _)| *pid != me)
+        .collect();
+    open.sort_unstable();
+    open.dedup();
+    if open.is_empty() {
+        return Vec::new();
+    }
+    let pids = open
+        .iter()
+        .map(|(pid, _)| pid.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let (all, places) = tokio::join!(
+        said("/bin/ps", &["-axww", "-o", "pid=,ppid=,command="]),
+        said(
+            "/usr/sbin/lsof",
+            &["-a", "-d", "cwd", "-p", &pids, "-F", "pn"]
+        )
+    );
+    let by: HashMap<u32, (u32, &str)> = all
+        .lines()
+        .filter_map(|l| {
+            let (pid, rest) = l.trim_start().split_once(' ')?;
+            let (up, command) = rest.trim_start().split_once(' ')?;
+            Some((pid.parse().ok()?, (up.parse().ok()?, command)))
+        })
+        .collect();
+    let places: HashMap<u32, &str> = fields(&places, 'n').into_iter().collect();
+    open.into_iter()
+        .filter_map(|(pid, port)| {
+            let (_, command) = by.get(&pid)?;
+            let (mut at, mut steps, mut ours) = (pid, 0, false);
+            while let Some((up, _)) = by.get(&at).filter(|_| steps < 60) {
+                if *up == me {
+                    ours = true;
+                    break;
+                }
+                at = *up;
+                steps += 1;
+            }
+            // The program's file without its folder, which may have a space in it.
+            let name = match command.strip_prefix('/') {
+                Some(_) => command.split(" -").next().unwrap_or(command),
+                None => command.split(' ').next().unwrap_or(command),
+            };
+            let name = name.rsplit('/').next().unwrap_or(name);
+            let cwd = places.get(&pid).copied().unwrap_or_default();
+            Some(Listener {
+                pid,
+                port,
+                name: name.split(' ').next().unwrap_or(name).to_owned(),
+                command: format!("{command} [in {cwd}]"),
+                ours,
+            })
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
 async fn listeners() -> Vec<Listener> {
     let me = std::process::id();
     let mut cmd = tokio::process::Command::new("ss");
@@ -238,5 +342,51 @@ pub async fn stop(engine: &Engine, pid: u32, port: Option<u16>) -> Result<(), St
             clip(&String::from_utf8_lossy(&out.stderr), 200)
         )),
         Err(_) => Err("It could not be stopped.".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_lsof_prints_is_read_by_program() {
+        let printed = "p12\nf5\nn*:5173\nf6\nn[::1]:5173\np13\nfcwd\nn/w/my app\n";
+        assert_eq!(
+            fields(printed, 'n'),
+            [(12, "*:5173"), (12, "[::1]:5173"), (13, "/w/my app")]
+        );
+        assert!(fields("nobody\n", 'n').is_empty());
+    }
+
+    /// A real one, started by this program, in a folder of its own.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_program_that_listens_is_found_with_its_port_and_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut cmd = tokio::process::Command::new("/usr/bin/nc");
+        cmd.args(["-l", "127.0.0.1", &port.to_string()])
+            .current_dir(dir.path())
+            .stdin(std::process::Stdio::piped());
+        let tree = pp_proc::Tree::spawn(&mut cmd).unwrap();
+        let mut found = None;
+        for _ in 0..40 {
+            found = listeners().await.into_iter().find(|l| l.port == port);
+            if found.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let found = found.expect("the port is listed");
+        assert_eq!(Some(found.pid), tree.child.id());
+        assert_eq!(found.name, "nc");
+        assert!(found.ours);
+        let folder = dir.path().file_name().unwrap().to_str().unwrap();
+        assert!(found.command.contains(folder), "{}", found.command);
     }
 }

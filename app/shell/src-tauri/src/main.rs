@@ -84,6 +84,10 @@ fn main() {
         Ok(dir) => dir,
         Err(why) => fatal(&why),
     };
+    // Before anything looks for a program or starts one: what the Dock hands over is next to
+    // nothing. Longer than this, and the person looks at no window for a slow shell.
+    #[cfg(target_os = "macos")]
+    pp_proc::take_login_path(std::time::Duration::from_secs(5));
 
     let mut builder = tauri::Builder::default();
     // A debug build being driven by a test has its own data, and may run beside the person's.
@@ -250,10 +254,10 @@ fn main() {
         Ok(app) => app,
         Err(e) => fatal(&format!("Promptly could not start.\n\n{e}")),
     };
-    app.run(|app, event| {
-        if let RunEvent::ExitRequested { api, .. } = &event {
-            lifecycle::exit_requested(app, api);
-        }
+    app.run(|app, event| match &event {
+        RunEvent::ExitRequested { api, .. } => lifecycle::exit_requested(app, api),
+        RunEvent::Exit => lifecycle::exiting(app),
+        _ => {}
     });
 }
 

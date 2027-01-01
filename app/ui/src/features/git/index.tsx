@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, EmptyState, ErrorState, SkeletonText } from "@/components/ui";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
+import { isMac } from "@/lib/keys/chords";
 import type { WorkspaceRef } from "@/protocol";
 import { loadGitStatus, putGitStatus, useGitStatus } from "@/stores";
 import { ChangesList } from "./ChangesList";
@@ -25,7 +26,7 @@ function Git({ workspace }: { workspace: WorkspaceRef }) {
 
   if (entry?.status === "error" && !git) {
     if (entry.errorCode === "git_not_installed")
-      return <EmptyState compact icon={<GitBranch />} title="Git isn't installed" description="Install git from git-scm.com, then reopen this tab." />;
+      return <EmptyState compact icon={<GitBranch />} title="Git isn't installed" description={isMac ? "Open Terminal, run xcode-select --install, then reopen this tab." : "Install git from git-scm.com, then reopen this tab."} />;
     return <ErrorState compact message={entry.error ?? "Couldn't read the git state."} onRetry={() => void loadGitStatus(workspace)} />;
   }
   if (!git) return <SkeletonText className="p-3" />;

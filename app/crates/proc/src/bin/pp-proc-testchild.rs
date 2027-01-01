@@ -53,8 +53,8 @@ fn main() {
         }
         // Stand in for the engine: start `with-grandchild <file>` as a tree the way the app
         // starts agents (a `setsid` argument adds a heartbeat that leaves the group on
-        // purpose, `<file>.sid`), say "ready", and wait to be killed. For the Linux
-        // parent-death tests.
+        // purpose, `<file>.sid`), say "ready", and wait to be killed. For the
+        // parent-death tests of Linux and Mac.
         "engine" => engine(
             &args[0],
             &arg2,

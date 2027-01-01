@@ -481,7 +481,7 @@ impl Place {
             .strip_prefix(Self::real(&self.folder))
             .map(|p| {
                 p.components()
-                    .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+                    .map(|c| folded(&c.as_os_str().to_string_lossy()))
                     .collect()
             })
             .unwrap_or_default();
@@ -622,6 +622,22 @@ impl Place {
                 .chain(&self.libraries)
                 .any(|p| Self::within(&path, p))
     }
+}
+
+/// A name as the system compares it, where letter case makes no difference. A Mac goes further
+/// than small letters: the long s is an s to it, and it may not see some characters that take no
+/// room, so `.claude/\u{17f}ettings.json` is the file without them.
+fn folded(name: &str) -> String {
+    let small = name.to_lowercase();
+    if !cfg!(target_os = "macos") {
+        return small;
+    }
+    let unseen = |c: char| matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}');
+    small
+        .chars()
+        .filter(|c| !unseen(*c))
+        .map(|c| if c == '\u{17f}' { 's' } else { c })
+        .collect()
 }
 
 /// The folders Go and Rust keep the source of libraries in, and their own. Nothing of the
@@ -1920,6 +1936,19 @@ mod tests {
             std::os::unix::fs::symlink(tmp.path().join("project"), tmp.path().join("copy/out"))
                 .unwrap();
             assert!(!ok(&change("out/a.rs")));
+        }
+        // Names a Mac takes for the guarded ones, whether or not those exist yet.
+        #[cfg(target_os = "macos")]
+        for path in [
+            ".Claude/Settings.json",
+            ".claude/\u{17f}ettings.local.json",
+            ".MCP.json",
+            ".g\u{200c}it/config",
+            "/tmp/x",
+            "/private/tmp/x",
+            "/etc/hosts",
+        ] {
+            assert!(!ok(&change(path)), "{path}");
         }
     }
 

@@ -34,6 +34,34 @@ pub fn exit_requested(app: &AppHandle, api: &ExitRequestApi) {
     quit(app);
 }
 
+/// The app is ending now, and no one may hold it up any more. A Mac's own Quit (⌘Q, the Dock, the
+/// computer shutting down) comes here without asking first, so the engine is stopped here, while
+/// the system waits. Nothing is left to do when it ended by [`quit`].
+pub fn exiting(app: &AppHandle) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    if shell.stopping.swap(true, Ordering::SeqCst) {
+        // `quit` is at it, or has done it.
+        let since = Instant::now();
+        while !shell.stopped.load(Ordering::SeqCst) && since.elapsed() < engine::STOP_LIMIT {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        return;
+    }
+    tracing::info!("the system ends the app: stopping the engine");
+    window::remember(app);
+    window::save(app);
+    crate::apart::hide_all(app);
+    let running = lock(&shell.engine).take();
+    let feed = shell.promptly.feed.clone();
+    let in_time = tauri::async_runtime::block_on(engine::stop(running, feed));
+    shell.stopped.store(true, Ordering::SeqCst);
+    tracing::info!(in_time, "engine stopped; exiting");
+    tracing::info!("{}", crate::logs::END);
+    crate::logs::settle();
+}
+
 /// Begins quitting: hides the window, stops the engine, then exits. Asking again while that
 /// is under way does nothing.
 pub fn quit(app: &AppHandle) {

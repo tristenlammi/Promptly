@@ -103,6 +103,15 @@ impl Term {
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
+        // An app opened from a Mac's Dock has no language set; without one, programs take every
+        // letter outside English for several. Terminal sets it too.
+        #[cfg(target_os = "macos")]
+        if ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .all(|name| std::env::var_os(name).is_none_or(|v| v.is_empty()))
+        {
+            cmd.env("LC_CTYPE", "UTF-8");
+        }
 
         let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
             tracing::warn!("spawning {} failed: {e}", sh.program.display());

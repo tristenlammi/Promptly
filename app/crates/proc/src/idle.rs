@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 /// Time since the last input anywhere in this sign-in. `None` where it cannot be known
-/// (anything but Windows: Wayland desktops do not say).
+/// (Linux: Wayland desktops do not say).
 #[cfg(windows)]
 pub fn since_input() -> Option<Duration> {
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
@@ -20,7 +20,23 @@ pub fn since_input() -> Option<Duration> {
     Some(Duration::from_millis(now.wrapping_sub(last.dwTime).into()))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn since_input() -> Option<Duration> {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(source: i32, event: u32) -> f64;
+    }
+    /// `kCGEventSourceStateHIDSystemState`: the keyboard, mouse and trackpad themselves, not
+    /// what a program pretends was typed.
+    const DEVICES: i32 = 1;
+    /// `kCGAnyInputEventType`
+    const ANY: u32 = u32::MAX;
+    // SAFETY: takes two numbers and returns one.
+    let seconds = unsafe { CGEventSourceSecondsSinceLastEventType(DEVICES, ANY) };
+    Duration::try_from_secs_f64(seconds).ok()
+}
+
+#[cfg(target_os = "linux")]
 pub fn since_input() -> Option<Duration> {
     None
 }
@@ -28,7 +44,7 @@ pub fn since_input() -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn it_is_known_on_windows() {
-        assert_eq!(super::since_input().is_some(), cfg!(windows));
+    fn it_is_known_on_windows_and_a_mac() {
+        assert_eq!(super::since_input().is_some(), !cfg!(target_os = "linux"));
     }
 }

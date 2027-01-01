@@ -4,8 +4,8 @@
 //! turn off, and closing the lid or choosing Sleep still works. Windows: the thread's
 //! execution state (`SetThreadExecutionState`), which belongs to the thread that set it, so
 //! one thread is kept for it. Linux: an idle inhibitor from `systemd-inhibit`, held by a
-//! small child that ends by itself when this program is gone. Elsewhere, and where
-//! `systemd-inhibit` is missing, nothing happens.
+//! small child that ends by itself when this program is gone; where `systemd-inhibit` is
+//! missing, nothing happens. A Mac: the system's own `caffeinate`, in the same way.
 
 use std::sync::mpsc::{channel, Sender};
 
@@ -77,7 +77,7 @@ mod imp {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod imp {
     use std::os::unix::process::CommandExt;
     use std::process::{Child, Command, Stdio};
@@ -85,7 +85,7 @@ mod imp {
     #[derive(Default)]
     pub struct Hold {
         child: Option<Child>,
-        /// `systemd-inhibit` could not be started: do not try again.
+        /// It could not be started: do not try again.
         missing: bool,
     }
 
@@ -93,7 +93,7 @@ mod imp {
         pub fn set(&mut self, on: bool) {
             if !on {
                 if let Some(mut child) = self.child.take() {
-                    // The whole group: `systemd-inhibit` and the watcher it started.
+                    // The whole group: on Linux it is `systemd-inhibit` and the watcher it started.
                     // SAFETY: signals a process group this program made and still owns
                     // (the child has not been waited for, so its id is not reused).
                     unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
@@ -111,22 +111,7 @@ mod imp {
                 }
                 self.child = None;
             }
-            // The child watches this program and ends when it is gone, so a crash never
-            // leaves the inhibitor behind.
-            let watch = format!(
-                "while kill -0 {} 2>/dev/null; do sleep 20; done",
-                std::process::id()
-            );
-            let started = Command::new("systemd-inhibit")
-                .args([
-                    "--what=idle",
-                    "--who=Promptly",
-                    "--why=An agent is working",
-                    "--mode=block",
-                    "sh",
-                    "-c",
-                    &watch,
-                ])
+            let started = holder()
                 .process_group(0)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -135,21 +120,39 @@ mod imp {
             match started {
                 Ok(child) => self.child = Some(child),
                 Err(e) => {
-                    tracing::info!("the computer is not kept awake: systemd-inhibit: {e}");
+                    tracing::info!("the computer is not kept awake: {e}");
                     self.missing = true;
                 }
             }
         }
     }
-}
 
-#[cfg(not(any(windows, target_os = "linux")))]
-mod imp {
-    #[derive(Default)]
-    pub struct Hold;
+    /// The program that holds sleep off. It watches this one and ends when it is gone, so a
+    /// crash never leaves it behind.
+    #[cfg(target_os = "linux")]
+    fn holder() -> Command {
+        let watch = format!(
+            "while kill -0 {} 2>/dev/null; do sleep 20; done",
+            std::process::id()
+        );
+        let mut cmd = Command::new("systemd-inhibit");
+        cmd.args([
+            "--what=idle",
+            "--who=Promptly",
+            "--why=An agent is working",
+            "--mode=block",
+            "sh",
+            "-c",
+            &watch,
+        ]);
+        cmd
+    }
 
-    impl Hold {
-        pub fn set(&mut self, _on: bool) {}
+    #[cfg(target_os = "macos")]
+    fn holder() -> Command {
+        let mut cmd = Command::new("/usr/bin/caffeinate");
+        cmd.args(["-i", "-w", &std::process::id().to_string()]);
+        cmd
     }
 }
 
@@ -164,5 +167,32 @@ mod tests {
         awake.set(true);
         awake.set(false);
         drop(awake);
+    }
+
+    /// The system itself says what holds its sleep off.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_is_held_awake_and_let_go() {
+        let me = format!("-w {}", std::process::id());
+        let held = || {
+            let out = std::process::Command::new("ps")
+                .args(["-axww", "-o", "command="])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .any(|l| l.contains("caffeinate") && l.ends_with(&me))
+        };
+        let becomes = |want: bool| {
+            (0..50).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                held() == want
+            })
+        };
+        let awake = Awake::new();
+        awake.set(true);
+        assert!(becomes(true), "nothing holds the computer awake");
+        awake.set(false);
+        assert!(becomes(false), "it is still held awake");
     }
 }

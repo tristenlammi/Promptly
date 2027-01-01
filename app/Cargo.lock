@@ -3525,6 +3525,7 @@ dependencies = [
  "pp-terminal",
  "regex",
  "reqwest",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2 0.10.9",

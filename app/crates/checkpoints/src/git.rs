@@ -79,10 +79,13 @@ pub(crate) const ATTRIBUTES: &str = "* -filter -text -eol -ident -working-tree-e
 
 /// The words a person sees when git is not there.
 pub(crate) fn not_installed() -> ApiError {
-    ApiError::internal(
+    ApiError::internal(if cfg!(target_os = "macos") {
+        "Saved points need git, and git isn't installed on this Mac. \
+         Open Terminal and run `xcode-select --install`."
+    } else {
         "Saved points need git, and git isn't installed on this computer (or isn't on its PATH). \
-         Install it from git-scm.com, then restart the app.",
-    )
+         Install it from git-scm.com, then restart the app."
+    })
 }
 
 /// What one git command left.
@@ -288,6 +291,9 @@ impl Git {
             stdout: OUTPUT_CAP,
             stderr: ERR_CAP,
         };
+        if !pp_proc::git_is_there() {
+            return Err(not_installed());
+        }
         match pp_proc::run(cmd, input, limits).await {
             Ok(out) if out.stdout_cut => Err(ApiError::internal(
                 "git gave back more than the saved points can read at once.",
@@ -436,6 +442,9 @@ impl Talk {
 
 /// Start `cmd` as a tree (it and everything it starts end when the [`Tree`] is dropped).
 pub(crate) fn spawn(cmd: &mut Command) -> Result<Tree, ApiError> {
+    if !pp_proc::git_is_there() {
+        return Err(not_installed());
+    }
     Tree::spawn(cmd).map_err(spawn_error)
 }
 

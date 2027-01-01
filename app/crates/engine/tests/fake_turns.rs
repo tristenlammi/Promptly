@@ -2692,6 +2692,7 @@ async fn a_helpers_work_is_checked_before_it_is_merged() {
 async fn asks(c: &common::Client, thread: &str, command: &str) -> bool {
     let r = c.send(thread, &format!("run `{command}`")).await;
     let turn = r["turn_id"].as_str().unwrap().to_owned();
+    let mut seen_open = 0;
     for _ in 0..1000 {
         let got = c.get(thread).await;
         let item = got["items"]
@@ -2702,6 +2703,12 @@ async fn asks(c: &common::Client, thread: &str, command: &str) -> bool {
             .cloned();
         if let Some(item) = item {
             let waits = item["kind"]["decision"].is_null();
+            // What the app answers by itself is open too, for a moment.
+            seen_open += usize::from(waits);
+            if waits && seen_open < 10 {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                continue;
+            }
             if waits {
                 let req = item["kind"]["request_id"].as_str().unwrap();
                 approve(c, thread, req, json!({"type": "deny", "message": null})).await;

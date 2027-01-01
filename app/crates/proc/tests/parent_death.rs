@@ -1,14 +1,48 @@
-//! Linux: the app dies, what it started goes with it (review item L4). Windows has the job
-//! object's kill-on-close; this is the Linux counterpart (`pp_proc::die_with_parent`).
+//! Linux and Mac: the app dies, what it started goes with it (review item L4). Windows has the
+//! job object's kill-on-close; this is the counterpart there (`pp_proc::die_with_parent`).
 //!
 //! The "app" here is `pp-proc-testchild engine`: it starts a tree (an agent that starts a
 //! child) with `pp_proc::Tree`, and the test kills it with SIGKILL, so no destructor runs.
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Is `pid` a live process (a zombie is not)?
+#[cfg(target_os = "macos")]
+fn alive(pid: u32) -> bool {
+    processes().iter().any(|(p, _)| *p == pid)
+}
+
+/// Every live process: its pid and its command line.
+#[cfg(target_os = "macos")]
+fn processes() -> Vec<(u32, String)> {
+    let out = std::process::Command::new("ps")
+        .args(["-axww", "-o", "pid=,stat=,command="])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let (pid, rest) = l.trim_start().split_once(' ')?;
+            let (stat, command) = rest.trim_start().split_once(' ')?;
+            (!stat.starts_with('Z')).then_some((pid.parse().ok()?, command.to_owned()))
+        })
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn pids_mentioning(needle: &str) -> Vec<u32> {
+    let me = std::process::id();
+    processes()
+        .into_iter()
+        .filter(|(pid, command)| *pid != me && command.contains(needle))
+        .map(|(pid, _)| pid)
+        .collect()
+}
+
+/// Is `pid` a live process (a zombie is not)?
+#[cfg(target_os = "linux")]
 fn alive(pid: u32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat"))
         .map(|s| {
@@ -22,6 +56,7 @@ fn alive(pid: u32) -> bool {
 }
 
 /// Pids of every live process whose command line mentions `needle` (but not this one).
+#[cfg(target_os = "linux")]
 fn pids_mentioning(needle: &str) -> Vec<u32> {
     let me = std::process::id();
     let mut found = Vec::new();

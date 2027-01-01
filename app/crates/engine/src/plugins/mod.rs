@@ -11,6 +11,8 @@
 
 pub mod client;
 mod keep;
+#[cfg(target_os = "macos")]
+mod keychain;
 pub mod offers;
 mod promptly;
 mod signin;

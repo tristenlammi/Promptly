@@ -16,7 +16,7 @@
 //!   left running (a hook's background child holding the output pipe open) is ended too, so
 //!   reading its output can never hang.
 //!
-//! * [`die_with_parent`] (Linux) makes a child, and its process group, die when the program
+//! * [`die_with_parent`] (Linux and Mac) makes a child, and its process group, die when the program
 //!   that started it dies, however it dies (review item L4).
 //! * [`Awake`] holds off the computer's automatic sleep while work runs.
 //!
@@ -24,16 +24,33 @@
 
 mod awake;
 mod idle;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod login_path;
+#[cfg(target_os = "macos")]
+mod mac_git;
 #[cfg(target_os = "linux")]
+mod parent_death;
+#[cfg(target_os = "macos")]
+#[path = "parent_death_mac.rs"]
 mod parent_death;
 mod run;
 mod tree;
 
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "macos")]
+pub use login_path::take_login_path;
+
+/// Whether `git` may be run: on a Mac without Apple's developer tools it is a window that
+/// offers them. See `mac_git.rs`.
+pub fn git_is_there() -> bool {
+    #[cfg(target_os = "macos")]
+    return mac_git::is_there();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+#[cfg(unix)]
 pub use parent_death::die_with_parent;
-/// Only Linux needs this (Windows has the job object's kill-on-close); elsewhere it does
-/// nothing. See `parent_death.rs`.
-#[cfg(not(target_os = "linux"))]
+/// Windows has the job object's kill-on-close instead. See `parent_death.rs`.
+#[cfg(windows)]
 pub fn die_with_parent(_cmd: &mut tokio::process::Command) {}
 
 pub use awake::Awake;

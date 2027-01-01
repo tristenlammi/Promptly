@@ -34,6 +34,7 @@ open -n "$app" --env "PP_DATA_DIR=$data" --env "PP_LOG_DIR=$seen" --env PP_FAKE_
 
 logged "window opened" 60 || fail "no window after a minute"
 logged "page loaded" 60 || fail "the window's page did not load"
+logged "the shell said where programs are" 1 || fail "the shell's PATH was not taken over"
 sleep 8
 screencapture -x "$seen/window.png" || tell "no picture could be taken"
 [ -n "$(running)" ] || fail "it ended by itself"
@@ -46,6 +47,8 @@ for _ in $(seq 20); do
   sleep 1
 done
 [ -z "$(running)" ] || fail "it did not quit"
+# The engine, and with it every agent and terminal, was stopped first.
+logged "the app ended" 1 || fail "it was cut off instead of ending"
 rm -rf "$data"
 cat "$seen"/*.log
 tell "opened, stayed and quit"
