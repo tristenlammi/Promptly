@@ -170,18 +170,21 @@ jobs:
           ls -l target/release/bundle/dmg
 
       # Where a terminal finds it and the Dock does not: the folder is only named in the file the
-      # person's shell reads. Nobody signs in to it here.
+      # person's shell reads, which here is bash. Nobody signs in to it here.
       - name: Install Claude Code for the person's shell alone
         run: |
           npm install --prefix "$RUNNER_TEMP/agents" --no-audit --no-fund @anthropic-ai/claude-code
-          echo "export PATH=\"$RUNNER_TEMP/agents/node_modules/.bin:\$PATH\"" >> ~/.zprofile
-          zsh -l -c 'claude --version'
+          echo "export PATH=\"$RUNNER_TEMP/agents/node_modules/.bin:\$PATH\"" | tee -a ~/.zprofile >> ~/.bash_profile
+          echo "$SHELL"
+          "$SHELL" -l -c 'claude --version'
 
       - name: Open it
         run: ./scripts/mac-open.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen"
 
       - name: Use it
         if: ${{ !cancelled() }}
+        env:
+          CLAUDE_IS_THERE: 1
         run: ./scripts/mac-use.sh target/release/bundle/macos/Promptly.app "$RUNNER_TEMP/seen/used"
 
       - name: Keep the pictures and the log

@@ -2,7 +2,7 @@ name: Mac probe
 on:
   push:
     branches: [mac-app]
-    paths: [".github/mac-look.sh", "app/scripts/mac-use.sh", "app/scripts/mac-server.py", ".github/workflows/mac-probe.yml"]
+    paths: ["app/scripts/mac-*", ".github/workflows/mac-probe.yml"]
 permissions:
   contents: read
   actions: read
@@ -20,7 +20,7 @@ jobs:
           gh run download "$run" -n mac-app -D dmg
           hdiutil attach -nobrowse -mountpoint /tmp/promptly "$(find dmg -name '*.dmg' | head -1)"
           cp -R /tmp/promptly/Promptly.app /Applications/
-      - run: .github/mac-look.sh /Applications/Promptly.app "$RUNNER_TEMP/seen"
+      - run: app/scripts/mac-use.sh /Applications/Promptly.app "$RUNNER_TEMP/seen"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

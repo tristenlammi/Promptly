@@ -1,6 +1,7 @@
 //! What a Mac's own system is asked directly. Nothing here knows of Tauri or the rest of the
 //! app, so that a test can use it by itself.
 
+pub mod buttons;
 pub mod loads;
 pub mod login;
 pub mod notes;

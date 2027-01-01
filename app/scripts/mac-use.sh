@@ -47,6 +47,7 @@ sheet() { mac 'get count of sheets of window 1' | grep -q '[1-9]'; }
 allow() { osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' >/dev/null 2>&1; }
 escape() { allow; mac 'key code 53' >/dev/null; }
 closed() { escape; ! sheet; }
+on_the_page() { osascript -l JavaScript "$here/mac-words.js" | grep -q "$1"; }
 width() { grep '^width' "$work/said" | tail -1 | cut -d' ' -f2; }
 
 serve
@@ -78,7 +79,18 @@ check "and that be given up" 5 closed
 page paper; check "so can what it made in a frame" 10 sheet; sleep 2; pic paper; check "and given up" 5 closed
 press p; check "⌘P prints too" 10 sheet; check "and that be given up too" 5 closed
 
-press 2; sleep 1.5; pic projects
+# The mouse, and not only what it would press: the buttons and the title bar share their place with
+# the page's own row.
+mouse() { osascript -l JavaScript "$here/mac-mouse.js" "$@"; }
+place() { mac 'get position of window 1'; }
+mouse click 598 51; check "a click in the top row goes to Projects" 5 on_the_page "Your agents"
+sleep 1; pic projects
+if [ -n "${CLAUDE_IS_THERE:-}" ]; then
+  check "which finds a program that only the shell knows" 10 no on_the_page "Claude Code isn't installed"
+fi
+before="$(place)"; mouse drag 300 51 340 111; sleep 1; echo "  the window was at $before, is at $(place)"
+if [ "$(place)" != "$before" ]; then good "the top row moves the window"; else fail "the top row moves the window"; fi
+pic moved
 press ,; sleep 1.5; pic settings
 press 1; sleep 1; pic promptly-again
 

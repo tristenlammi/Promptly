@@ -23,7 +23,7 @@
   & .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
   /* A Mac's three buttons stand in the row's corner (`as_on_a_mac` in `window.rs`). */
-  &.mac > .half:first-child { padding-left: 76px; }
+  &.mac > .half:first-child { padding-left: 86px; }
 
   & .ctl { display: flex; align-self: stretch; margin-left: 4px; flex: none; }
   & .ctl > * { width: 44px; display: grid; place-items: center; color: var(--fg-muted); }

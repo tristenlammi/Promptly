@@ -84,6 +84,8 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
         builder = as_on_a_mac(builder, &shell.webview_dir());
     }
     let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    settle(app, MAIN);
     if let Some(page) = app.get_webview(MAIN) {
         crate::web::watch(&page);
         crate::sizes::page(app, &page);
@@ -266,7 +268,6 @@ pub fn as_on_a_mac<'a>(
     builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
         .data_store_identifier(store(keeps))
         // Nothing on the app's own page listens or looks.
         .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
@@ -283,7 +284,21 @@ pub fn store(folder: &std::path::Path) -> [u8; 16] {
     number
 }
 
-#[cfg(not(windows))]
+/// A Mac's three buttons back in their place (`mac/buttons.rs`).
+#[cfg(target_os = "macos")]
+pub fn settle(app: &AppHandle, label: &'static str) {
+    let on = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = on.get_window(label).and_then(|w| w.ns_window().ok()) else {
+            return;
+        };
+        // SAFETY: on the main thread, where windows live; this one is there for this call.
+        let window = unsafe { &*window.cast::<objc2_app_kit::NSWindow>() };
+        crate::mac::buttons::place(window);
+    });
+}
+
+#[cfg(target_os = "linux")]
 pub fn settle(_app: &AppHandle, _label: &'static str) {}
 
 /// WebView2's own defaults (a custom list replaces them), plus a remote debugging port in a

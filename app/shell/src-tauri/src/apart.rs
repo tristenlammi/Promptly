@@ -463,6 +463,8 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
         builder = window::as_on_a_mac(builder, &shell.webview_dir());
     }
     let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    window::settle(app, side.label());
     // As for the app's first window: the resizing edges of one without a frame.
     #[cfg(windows)]
     let _ = window.set_resizable(true);
