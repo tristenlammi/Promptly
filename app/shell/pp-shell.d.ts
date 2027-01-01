@@ -235,7 +235,7 @@ declare global {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
     "pp-shell:update": CustomEvent<PpUpdateState>;
     /** "Browser" or "Projects" was pressed in Promptly's own Settings: show the app's. */
-    "pp-shell:settings": CustomEvent<"browser" | "projects">;
+    "pp-shell:settings": CustomEvent<"browser" | "projects" | "general">;
     /** Null: nobody is signed in any more, and what was kept of the others goes. */
     "pp-shell:there": CustomEvent<PpPlaces | null>;
     "pp-shell:open-thread": CustomEvent<PpOpenThreadDetail>;

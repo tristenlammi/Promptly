@@ -9,6 +9,7 @@ import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { useRoute } from "@/app/router";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/keys/chords";
 import { getShell, type PpPromptlyState, type PpWebState } from "@/lib/shell";
 import { only, useHolds } from "@/lib/windows";
 import { useThere } from "@/features/there/store";
@@ -141,7 +142,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   }
   return (
     <Row zoom={zoom}>
-      <header className={cn("strip", row && "row", !browsing && "line", tall && at === "left" && rail && "past")} style={{ height }} data-handle {...handle}>
+      <header className={cn("strip", isMac && getShell() && "mac", row && "row", !browsing && "line", tall && at === "left" && rail && "past")} style={{ height }} data-handle {...handle}>
         {row ? (
           <>
             {pick}

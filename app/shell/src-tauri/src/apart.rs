@@ -64,6 +64,15 @@ impl Side {
         }
     }
 
+    /// As it is called in a menu.
+    pub fn short(self) -> &'static str {
+        match self {
+            Side::Promptly => "Promptly",
+            Side::Browser => "Browser",
+            Side::Projects => "Projects",
+        }
+    }
+
     /// Is there such a side in this app, on this computer?
     pub fn is_there(self, app: &AppHandle) -> bool {
         match self {
@@ -448,6 +457,10 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
     #[cfg(windows)]
     {
         builder = builder.additional_browser_args(&window::browser_args());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = window::as_on_a_mac(builder, &shell.webview_dir());
     }
     let window = builder.build()?;
     // As for the app's first window: the resizing edges of one without a frame.

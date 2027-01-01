@@ -144,6 +144,13 @@ fn open_at(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
         .on_document_title_changed(|w, title| {
             let _ = w.set_title(&window_title(w.url().ok().as_ref(), &title));
         });
+    // It goes anywhere, and is to hear and see nothing of the person.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+            .data_store_identifier(crate::window::store(&shell.browser_dir()));
+    }
     #[cfg(windows)]
     {
         // WebView2's own defaults, with its check of dangerous sites left on.

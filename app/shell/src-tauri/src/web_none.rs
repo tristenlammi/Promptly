@@ -14,6 +14,7 @@ pub struct Web;
 #[serde(default)]
 pub struct Args {
     height: Option<f64>,
+    text: Option<String>,
 }
 
 pub async fn asked(page: &tauri::Webview, op: &str, a: Args) -> Result<Value, String> {
@@ -22,6 +23,19 @@ pub async fn asked(page: &tauri::Webview, op: &str, a: Args) -> Result<Value, St
         "strip" => {
             if let Some(height) = a.height {
                 crate::promptly::set_strip(page.app_handle(), page.label(), height);
+            }
+            Ok(json!(null))
+        }
+        // That row is the title bar on a Mac. Elsewhere the system draws one.
+        "win" => {
+            if cfg!(target_os = "macos") {
+                let w = page.window();
+                let _ = match a.text.as_deref() {
+                    Some("drag") => w.start_dragging(),
+                    Some("max") if w.is_maximized().unwrap_or(false) => w.unmaximize(),
+                    Some("max") => w.maximize(),
+                    _ => Ok(()),
+                };
             }
             Ok(json!(null))
         }

@@ -114,7 +114,7 @@ async fn take(w: &Webview, params: serde_json::Value) -> Result<String, String> 
 
     use base64::Engine as _;
 
-    use crate::capture_mac::{snapshot, Piece};
+    use crate::mac::picture::{snapshot, Piece};
     use crate::state::lock;
 
     const FAILED: &str = "A picture could not be taken.";

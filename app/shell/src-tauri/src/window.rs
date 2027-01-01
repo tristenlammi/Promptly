@@ -79,6 +79,10 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
     {
         builder = builder.additional_browser_args(&browser_args());
     }
+    #[cfg(target_os = "macos")]
+    {
+        builder = as_on_a_mac(builder, &shell.webview_dir());
+    }
     let window = builder.build()?;
     if let Some(page) = app.get_webview(MAIN) {
         crate::web::watch(&page);
@@ -250,6 +254,33 @@ fn put_back(app: &AppHandle, label: &str) {
             SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER,
         );
     }
+}
+
+/// A Mac's window: its three buttons stand in the page's own top row, which is the title bar
+/// (`SideSwitch.tsx` leaves the place free), and what the page keeps is its own.
+#[cfg(target_os = "macos")]
+pub fn as_on_a_mac<'a>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
+    keeps: &std::path::Path,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(13.0, 20.0))
+        .data_store_identifier(store(keeps))
+        // Nothing on the app's own page listens or looks.
+        .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+}
+
+/// A Mac keeps the cookies and the rest of a page not in a folder that is named, but under a
+/// number. The folder it would have been gives it, so that each has its own.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn store(folder: &std::path::Path) -> [u8; 16] {
+    use sha2::{Digest, Sha256};
+    let all = Sha256::digest(folder.as_os_str().as_encoded_bytes());
+    let mut number = [0; 16];
+    number.copy_from_slice(&all[..16]);
+    number
 }
 
 #[cfg(not(windows))]

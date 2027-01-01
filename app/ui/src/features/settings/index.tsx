@@ -6,7 +6,7 @@ import { Button, DropdownMenu } from "@/components/ui";
 import { registerCommand, type Command } from "@/lib/commands";
 import { useProjectsOn } from "@/features/promptly";
 import { cn } from "@/lib/cn";
-import { getShell } from "@/lib/shell";
+import { useWebStore } from "@/features/browser/store";
 import { AboutSection } from "./AboutSection";
 import { BrowserLogo, Logo, PromptlyLogo } from "@/components/Logo";
 import { AppearanceSection, ProjectsAppearance } from "./AppearanceSection";
@@ -103,6 +103,7 @@ const COMMANDS: Command[] = SECTIONS.map((s) => ({
   group: "Settings",
   keywords: ["preferences", "options"],
   icon: s.icon,
+  when: s.area === "browser" ? () => useWebStore.getState().state !== null : undefined,
   run: () => navigate({ name: "settings", section: s.id }),
 }));
 
@@ -116,8 +117,8 @@ export function SettingsPage({ section }: { section: string }) {
   // An old name from the first placeholder, and anything unknown, land somewhere sensible.
   const id = ALIASES[section] ?? section;
   const on = useProjectsOn();
-  // The browser is only in the desktop app, and Projects can be turned off.
-  const there: Record<Area, boolean> = { app: true, browser: !!getShell()?.web, projects: on };
+  // The browser is only in the desktop app for Windows, and Projects can be turned off.
+  const there: Record<Area, boolean> = { app: true, browser: useWebStore((w) => w.state !== null), projects: on };
   const groups = AREAS.filter((a) => there[a.id]).map((a) => ({ ...a, sections: SECTIONS.filter((s) => s.area === a.id) }));
   const sections = groups.flatMap((g) => g.sections);
   const current = sections.find((s) => s.id === id) ?? sections[0]!;

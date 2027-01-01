@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { formatChord, isMac } from "@/lib/keys/chords";
 import { getShell, type PpPromptlyState } from "@/lib/shell";
 
 /**
@@ -20,7 +21,8 @@ export function useRowSize(scale: number | null | undefined): number {
   return without(scale, dpr);
 }
 
-/** Ctrl+0 on this page. Plus and minus are the engine's own; it knows no way back to 100%. */
+/** Ctrl+0 on this page. Plus and minus are the engine's own; it knows no way back to 100%. On a Mac all three
+ *  are in the menu at the top of the screen. */
 export function useSizeBack(side: Sized | null) {
   useEffect(() => {
     if (!side) return;
@@ -61,7 +63,7 @@ export function SizeNote({ side, percent }: { side: Sized; percent: number }) {
       100%
     </span>
   ) : (
-    <button type="button" className="size" title="Back to 100% (Ctrl+0)" aria-label={`Shown at ${percent}%. Back to 100%`} onClick={() => (setHeld(false), void getShell()?.size?.(side))} {...keep}>
+    <button type="button" className="size" title={`Back to 100% (${formatChord("mod+0").join(isMac ? "" : "+")})`} aria-label={`Shown at ${percent}%. Back to 100%`} onClick={() => (setHeld(false), void getShell()?.size?.(side))} {...keep}>
       {percent}%
     </button>
   );

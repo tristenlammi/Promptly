@@ -1,3 +1,4 @@
+import { isMac } from "@/lib/keys/chords";
 import { writeClipboard } from "@/lib/clipboard";
 import { Copy, ClipboardPaste, MessageSquarePlus, SquareTerminal, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -325,10 +326,10 @@ function Viewport({
         {
           label: "Copy",
           icon: <Copy />,
-          chord: "mod+shift+c",
+          chord: isMac ? "mod+c" : "mod+shift+c",
           onSelect: () => void writeClipboard(mgr.selection(id)).catch(() => {}),
         },
-        { label: "Paste", icon: <ClipboardPaste />, chord: "mod+shift+v", disabled: terminal.exit_code != null, onSelect: () => void paste() },
+        { label: "Paste", icon: <ClipboardPaste />, chord: isMac ? "mod+v" : "mod+shift+v", disabled: terminal.exit_code != null, onSelect: () => void paste() },
         ...(onSendToAgent ? [{}, { label: "Send to the agent", icon: <MessageSquarePlus />, onSelect: onSendToAgent }] : []),
       ]}
     >

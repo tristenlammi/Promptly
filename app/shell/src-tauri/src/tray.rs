@@ -20,12 +20,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::with_items(app, &[&item("multi", "Multi")?])?;
     for side in Side::ALL {
         if side.is_there(app) {
-            let text = match side {
-                Side::Promptly => "Promptly",
-                Side::Browser => "Browser",
-                Side::Projects => "Projects",
-            };
-            menu.append(&item(side.name(), text)?)?;
+            menu.append(&item(side.name(), side.short())?)?;
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -40,6 +35,8 @@ pub fn sides_changed(app: &AppHandle) {
     }
     #[cfg(windows)]
     crate::jump::list(app);
+    #[cfg(target_os = "macos")]
+    crate::menubar::set(app);
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
@@ -47,7 +44,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .tooltip(NAME)
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        // On a Mac a click on one opens its menu.
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => lifecycle::quit(app),
             "multi" => apart::open_asked(app, Asked::Multi),
@@ -64,9 +62,20 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
+                if cfg!(target_os = "macos") {
+                    return;
+                }
                 window::show_front(tray.app_handle());
             }
         });
+    // A Mac draws it itself, light or dark as its menu bar is.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .icon(tauri::include_image!("icons/menubar.png"))
+            .icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }

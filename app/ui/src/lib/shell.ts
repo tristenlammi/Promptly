@@ -684,8 +684,8 @@ declare global {
   interface WindowEventMap {
     "pp-shell:promptly": CustomEvent<PpPromptlyState>;
     "pp-shell:update": CustomEvent<PpUpdateState>;
-    /** "Browser" or "Projects" was pressed in Promptly's own Settings. */
-    "pp-shell:settings": CustomEvent<"browser" | "projects">;
+    /** "Browser" or "Projects" was pressed in Promptly's own Settings, or "Settings…" in a Mac's menu. */
+    "pp-shell:settings": CustomEvent<"browser" | "projects" | "general">;
     /** Null: nobody is signed in any more, and what was kept of the others goes. */
     "pp-shell:there": CustomEvent<PpPlaces | null>;
     "pp-shell:web": CustomEvent<PpWebState>;

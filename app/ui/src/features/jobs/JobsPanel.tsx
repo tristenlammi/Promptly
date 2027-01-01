@@ -6,6 +6,7 @@ import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
+import { isMac } from "@/lib/keys/chords";
 import { duration, longAgo, plural, shortAgo } from "@/lib/format";
 import type { Job, JobRun, JobRunState, Project } from "@/protocol";
 import { loadJobs, useJobsEntry, useProject, useProviders } from "@/stores";
@@ -157,7 +158,7 @@ function Panel({ project }: { project: Project }) {
       ) : null}
 
       {jobs.some((j) => j.enabled) ? (
-        <p className="mt-auto pt-1 text-xs text-fg-subtle">While a job is switched on, closing the window leaves the app running in the tray.</p>
+        <p className="mt-auto pt-1 text-xs text-fg-subtle">{isMac ? "Jobs are done while the app runs, also with its window closed." : "While a job is switched on, closing the window leaves the app running in the tray."}</p>
       ) : null}
       {draft ? <JobDialog project={project} draft={draft} onClose={() => setDraft(null)} onSaved={() => loadJobs(project.id)} /> : null}
     </div>

@@ -1,4 +1,4 @@
-import { parseChord } from "./chords";
+import { isMac, parseChord } from "./chords";
 
 /**
  * Chords the system or a browser tab keeps for itself, so the person is told before choosing
@@ -34,6 +34,34 @@ const SYSTEM: Record<string, string> = {
   "alt+arrowright": "Goes forward a page in a browser and in the app's web view.",
 };
 
+/** On a Mac. What is in the menu at the top of the screen never reaches the page (`menubar.rs`). */
+const MAC: Record<string, string> = {
+  "meta+q": "Quits the app.",
+  "meta+w": "Closes the window.",
+  "meta+h": "Hides the app.",
+  "alt+meta+h": "Hides the other apps.",
+  "meta+m": "Minimises the window.",
+  "meta+p": "Prints.",
+  "meta+r": "Reloads Promptly.",
+  "meta+1": "Shows Promptly.",
+  "meta+2": "Shows Projects.",
+  "meta+0": "Shows everything at its actual size.",
+  "meta+=": "Zooms in.",
+  "meta+-": "Zooms out.",
+  "ctrl+meta+f": "Makes the window fill the screen.",
+  "meta+tab": "Switches apps.",
+  "meta+`": "Switches the app's windows.",
+  "meta+space": "Opens Spotlight.",
+  "alt+meta+escape": "Opens Force Quit.",
+  "ctrl+meta+q": "Locks the screen.",
+  "shift+meta+3": "Takes a picture of the screen.",
+  "shift+meta+4": "Takes a picture of a part of the screen.",
+  "shift+meta+5": "Opens the screenshot tools.",
+  "ctrl+arrowup": "Opens Mission Control.",
+  "ctrl+arrowleft": "Goes to the space on the left.",
+  "ctrl+arrowright": "Goes to the space on the right.",
+};
+
 const BROWSER_TAB: Record<string, string> = {
   "ctrl+n": "In a browser tab this opens a new window; it works in the desktop app.",
   "ctrl+shift+n": "In a browser tab this opens a private window; it works in the desktop app.",
@@ -51,6 +79,7 @@ export function reservedNote(chord: string | null | undefined): { level: "system
   if (!chord) return null;
   const n = norm(chord);
   if (!n) return null;
+  if (isMac) return MAC[n] ? { level: "system", text: MAC[n] } : null;
   if (parseChord(chord)?.meta && !/Mac/i.test(typeof navigator !== "undefined" ? navigator.platform : ""))
     return { level: "system", text: "The Windows (Super) key belongs to the system." };
   // On Windows Ctrl+Alt is AltGr, which types characters on many keyboards; the app lets

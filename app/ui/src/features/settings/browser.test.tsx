@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui";
 import { leaveAppSettings, openAppSettings, usePromptlyStore } from "@/features/promptly/store";
 import { useWebStore } from "@/features/browser/store";
-import type { PpSites, PpWebArgs } from "@/lib/shell";
+import type { PpSites, PpWebArgs, PpWebState } from "@/lib/shell";
 import { SettingsPage } from ".";
 
 const w = window as unknown as { __PP_SHELL__?: unknown };
@@ -21,6 +21,7 @@ function shell(first: PpSites) {
     return now;
   });
   w.__PP_SHELL__ = { web };
+  useWebStore.setState({ state: { tabs: [] } as unknown as PpWebState });
   return web;
 }
 
@@ -29,6 +30,7 @@ const chosen = (group: string) => screen.getByRole("radiogroup", { name: group }
 
 afterEach(() => {
   delete w.__PP_SHELL__;
+  useWebStore.setState({ state: null });
   usePromptlyStore.setState({ state: null, alone: null });
   location.hash = "";
 });
@@ -61,6 +63,8 @@ it("allows one site, takes it back, and says when that is no site", async () => 
 });
 
 it("is not there without a browser", () => {
+  // A Mac's shell answers too, for the height of the row at the top.
+  w.__PP_SHELL__ = { web: vi.fn(async () => null) };
   show();
   expect(screen.queryByRole("region", { name: "Browser" })).toBeNull();
 });

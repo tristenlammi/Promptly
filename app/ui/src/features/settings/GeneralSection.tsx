@@ -10,6 +10,7 @@ import { getShell } from "./shell";
 import { promptly, usePromptlyStore, useProjectsOn } from "@/features/promptly";
 import { useWebStore, web } from "@/features/browser/store";
 import { isBrowserChat } from "@/lib/browserChat";
+import { isMac } from "@/lib/keys/chords";
 import { plural } from "@/lib/format";
 import { useThreadsStore } from "@/stores/threads";
 import { useRunWorkspace } from "@/components/providers";
@@ -154,7 +155,7 @@ function PromptlyServer() {
   const [asking, setAsking] = useState(false);
   if (!server) return null;
   return (
-    <Row label="Promptly server" hint={`The app shows ${server}. While it is connected, closing the window keeps the app in the tray, so messages still arrive.`}>
+    <Row label="Promptly server" hint={`The app shows ${server}. ${isMac ? "Closing the window leaves the app running" : "While it is connected, closing the window keeps the app in the tray"}, so messages still arrive.`}>
       <Button onClick={() => setAsking(true)}>Disconnect</Button>
       <ConfirmDialog
         open={asking}

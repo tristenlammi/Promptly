@@ -67,8 +67,52 @@ pub fn show_as(
     })
 }
 
+/// What a click leads to, by the notification's name. The system keeps its notifications longer
+/// than the app runs: one from before only brings the window forward.
+#[cfg(target_os = "macos")]
+static SHOWN: std::sync::Mutex<Vec<(String, Leads)>> = std::sync::Mutex::new(Vec::new());
+
+/// Hears of clicks. Once, as the app starts.
+#[cfg(target_os = "macos")]
+pub fn listen(app: &AppHandle) {
+    let app = app.clone();
+    crate::mac::notes::start(move |name| {
+        let leads = crate::state::lock(&SHOWN)
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(Leads::Nowhere, |(_, leads)| leads.clone());
+        clicked(&app, leads);
+    });
+}
+
 /// The same; `silent`: without a sound.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn show_as(
+    _: &AppHandle,
+    title: &str,
+    body: &str,
+    leads: Leads,
+    silent: bool,
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    // Not the same again after the next start: it would take that one's place.
+    let name = format!(
+        "{}-{}",
+        std::process::id(),
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    );
+    {
+        let mut shown = crate::state::lock(&SHOWN);
+        shown.push((name.clone(), leads));
+        let over = shown.len().saturating_sub(100);
+        shown.drain(..over);
+    }
+    crate::mac::notes::show(&name, title, body, silent)
+}
+
+/// The same; `silent`: without a sound.
+#[cfg(target_os = "linux")]
 pub fn show_as(
     app: &AppHandle,
     title: &str,
@@ -82,14 +126,8 @@ pub fn show_as(
         note.body(body);
     }
     note.action("default", "Open");
-    #[cfg(target_os = "linux")]
     if silent {
         note.hint(notify_rust::Hint::SuppressSound(true));
-    }
-    // A Mac's notification is silent until it is given a sound.
-    #[cfg(target_os = "macos")]
-    if !silent {
-        note.sound_name("default");
     }
     let handle = note.show().map_err(|e| {
         tracing::warn!("notification failed: {e}");

@@ -460,7 +460,7 @@ describe("Keyboard", () => {
     render(page("keyboard"));
     await user.click(screen.getByRole("button", { name: "Change shortcut for Alpha thing" }));
     press({ key: "q", code: "KeyQ" });
-    expect(screen.getByText(/Hold Ctrl, Alt or ⌘/)).toBeInTheDocument();
+    expect(screen.getByText(/Hold Ctrl or Alt/)).toBeInTheDocument();
     press({ key: "Escape", code: "Escape" });
     expect(screen.queryByText("Press the new keys…")).not.toBeInTheDocument();
     expect(env.engine.data.settings.keybindings).toEqual({});

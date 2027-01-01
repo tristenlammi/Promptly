@@ -203,12 +203,36 @@ pub fn begins(label: &str) {
     lock(&LAST).retain(|(l, _)| l != label);
 }
 
+/// The app's own page in the window that is in front.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn page_in_front(app: &AppHandle) -> Option<tauri::Webview> {
+    apart::pages(app)
+        .into_iter()
+        .find(|p| p.window().is_focused().unwrap_or(false))
+}
+
+/// The side that is to be seen there.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn in_front(app: &AppHandle) -> Option<Side> {
+    side_of(app, page_in_front(app)?.label())
+}
+
+/// The screen's own scale, where this page of the app is. A Mac's pages always say that of the
+/// screen, whatever their size; what the page's row at the top is to undo is taken out of it here.
+#[cfg(target_os = "macos")]
+pub fn scale(app: &AppHandle, page: &str) -> Option<f64> {
+    let screen = app.get_window(page)?.scale_factor().ok()?;
+    Some(screen / factor(of_page(app, page)))
+}
+
 /// The screen's own scale, where this page of the app is.
-pub fn scale(page: &str) -> Option<f64> {
+#[cfg(not(target_os = "macos"))]
+pub fn scale(_: &AppHandle, page: &str) -> Option<f64> {
     let all = lock(&SCALES);
     all.iter().find(|(l, _)| l == page).map(|(_, s)| *s)
 }
 
+#[cfg(not(target_os = "macos"))]
 static SCALES: std::sync::Mutex<Vec<(String, f64)>> = std::sync::Mutex::new(Vec::new());
 
 /// `percent` is asked once it is the web view's turn, so that a quick second change is not undone

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Added to the Mac app's own. Without its sentence the system refuses each of these, or ends the
+     app for asking. The person is asked once for each, when it is first needed. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>For calls, voice messages and dictation in Promptly.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>For video calls and for taking photos in Promptly.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>To reach your Promptly server when it is in your home.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>For projects that you keep on your desktop.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>For projects that you keep in Documents.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>To save what you download from Promptly, and for projects that you keep there.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>For projects that you keep on this drive.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>For projects that you keep on this network drive.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>A program that you or an agent started in a project wants to control another app.</string>
+</dict>
+</plist>

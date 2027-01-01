@@ -14,8 +14,6 @@ mod apart;
 mod autostart;
 mod browser;
 mod capture;
-#[cfg(target_os = "macos")]
-mod capture_mac;
 mod checks;
 mod commands;
 mod data_dir;
@@ -40,8 +38,12 @@ mod lifecycle;
 mod limiter;
 mod links;
 mod logs;
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(windows)]
 mod marks;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod menubar;
 mod nav;
 mod notify;
 mod promptly;
@@ -219,6 +221,12 @@ fn main() {
             promptly::there::follow(app.handle());
             web::sweep(app.handle());
             tray::build(app.handle())?;
+            #[cfg(target_os = "macos")]
+            {
+                menubar::set(app.handle());
+                app.on_menu_event(|app, event| menubar::chosen(app, &event));
+                notify::listen(app.handle());
+            }
             #[cfg(windows)]
             {
                 jump::name_process(app.handle());
@@ -259,6 +267,12 @@ fn main() {
     app.run(|app, event| match &event {
         RunEvent::ExitRequested { api, .. } => lifecycle::exit_requested(app, api),
         RunEvent::Exit => lifecycle::exiting(app),
+        // The app's icon in the Dock was clicked, or the app opened again.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => window::show_front(app),
         _ => {}
     });
 }

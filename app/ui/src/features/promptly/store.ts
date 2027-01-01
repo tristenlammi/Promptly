@@ -44,7 +44,11 @@ export function useFollowPromptly(): PpPromptlyState | null {
       told = true;
       usePromptlyStore.setState({ state: e.detail });
     };
-    const settings = (e: WindowEventMap["pp-shell:settings"]) => openAppSettings(e.detail);
+    const settings = (e: WindowEventMap["pp-shell:settings"]) => {
+      const { state, alone } = usePromptlyStore.getState();
+      // "Settings…" in a Mac's menu while Projects shows: in Projects, as with its own key.
+      openAppSettings(e.detail, e.detail !== "general" || !!alone || !!state?.showing || state?.projects_on === false);
+    };
     window.addEventListener("pp-shell:promptly", on);
     window.addEventListener("pp-shell:settings", settings);
     // What was told meanwhile is newer than this answer.

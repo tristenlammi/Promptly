@@ -6,11 +6,15 @@
 //!   `~/.config`), whose `Exec` is this program's path (the AppImage's own path when run
 //!   from one).
 //!
+//! * Mac: the app itself in the system's list of login items (`mac/login.rs`).
+//!
 //! Only this program's own entry counts as on: one left by a copy somewhere else is off, and
 //! turning the setting on replaces it. Nothing from the page reaches the entry but the yes
 //! or no.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_os = "macos"))]
+use std::path::PathBuf;
 
 /// The entry's name: the app's identifier, so it cannot collide with another program's.
 pub const ENTRY: &str = "org.promptly.projects";
@@ -35,7 +39,7 @@ pub fn run_command(exe: &Path) -> Option<String> {
 /// The XDG autostart file for `exe`. `None` for a path that is not absolute or holds a
 /// character the desktop-entry format would need escaping for (such a path is refused
 /// rather than escaped).
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn desktop_entry(exe: &Path) -> Option<String> {
     let text = exe.to_str()?;
     let unsafe_char =
@@ -83,7 +87,7 @@ pub fn carry_over() {
 pub fn carry_over() {}
 
 /// Is a stored autostart file ours, for this very program? (Its line endings may be `\r\n`.)
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn is_our_desktop_entry(stored: &str, exe: &Path) -> bool {
     let Some(ours) = desktop_entry(exe) else {
         return false;
@@ -99,8 +103,9 @@ pub fn is_our_desktop_entry(stored: &str, exe: &Path) -> bool {
 
 /// The program that should be opened at sign-in: this one, or on Linux the AppImage it was
 /// started from.
+#[cfg(not(target_os = "macos"))]
 fn program() -> Result<PathBuf, String> {
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     if let Some(image) = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -141,7 +146,10 @@ pub fn set(on: bool) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use crate::mac::login::{is_on, set};
+
+#[cfg(target_os = "linux")]
 fn autostart_file() -> Result<PathBuf, String> {
     let dir = |name: &str| {
         std::env::var_os(name)
@@ -154,7 +162,7 @@ fn autostart_file() -> Result<PathBuf, String> {
     Ok(config.join("autostart").join(format!("{ENTRY}.desktop")))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn is_on() -> bool {
     let (Ok(exe), Ok(file)) = (program(), autostart_file()) else {
         return false;
@@ -162,7 +170,7 @@ pub fn is_on() -> bool {
     std::fs::read_to_string(file).is_ok_and(|stored| is_our_desktop_entry(&stored, &exe))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn set(on: bool) -> Result<(), String> {
     let file = autostart_file()?;
     let failed = |_| "The sign-in entry could not be changed.".to_owned();

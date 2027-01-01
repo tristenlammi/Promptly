@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <!-- The mark alone, for a Mac's menu bar, which gives it its colour. -->
+  <g transform="translate(-10.4 -9.2) scale(.122)">
+    <rect x="158" y="112" width="64" height="288" rx="20"/>
+    <path fill-rule="evenodd" d="M210 124h62a90 90 0 0 1 0 180h-62v-36h62a54 54 0 0 0 0-108h-62z"/>
+  </g>
+</svg>

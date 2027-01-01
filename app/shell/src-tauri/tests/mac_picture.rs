@@ -2,8 +2,8 @@
 //! thread, where the usual tests do not run.
 
 #[cfg(target_os = "macos")]
-#[path = "../src/capture_mac.rs"]
-mod capture_mac;
+#[path = "../src/mac/picture.rs"]
+mod picture;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {}
@@ -14,13 +14,13 @@ fn main() {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use capture_mac::{snapshot, Piece};
     use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{NSApplication, NSBitmapImageRep};
     use objc2_foundation::{
         NSData, NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize, NSString,
     };
     use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+    use picture::{snapshot, Piece};
 
     /// Lets the system work until `over`, or gives up.
     fn wait(what: &str, over: impl Fn() -> bool) {

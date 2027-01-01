@@ -1,4 +1,8 @@
+import { isMac } from "./chords";
 import { registerActions } from "./registry";
+
+/** On a Mac ⌘⇧3, 4 and 5 take pictures of the screen. */
+const panel = (n: number) => `mod+${isMac ? "ctrl" : "shift"}+${n}`;
 
 /**
  * The frame's own actions. A feature declares its own with `registerActions` in its folder
@@ -29,13 +33,13 @@ registerActions([
   { id: APP_ACTIONS.toggleTerminal, title: "Toggle terminal", defaultChord: "mod+j", group: "View", inTerminal: true },
   { id: APP_ACTIONS.newThread, title: "New chat…", defaultChord: "mod+n", group: "Chat" },
   { id: APP_ACTIONS.settings, title: "Open settings", defaultChord: "mod+,", group: "General" },
-  { id: APP_ACTIONS.showChanges, title: "Show changes", defaultChord: "mod+shift+1", group: "View" },
-  { id: APP_ACTIONS.showFiles, title: "Show files", defaultChord: "mod+shift+2", group: "View" },
-  { id: APP_ACTIONS.showGit, title: "Show git", defaultChord: "mod+shift+3", group: "View" },
-  { id: APP_ACTIONS.showPreview, title: "Show preview", defaultChord: "mod+shift+4", group: "View" },
-  { id: APP_ACTIONS.showSide, title: "Show Ask", defaultChord: "mod+shift+5", group: "View" },
-  { id: APP_ACTIONS.showTeam, title: "Show the team", defaultChord: "mod+shift+6", group: "View" },
-  { id: APP_ACTIONS.showIssues, title: "Show issues", defaultChord: "mod+shift+7", group: "View" },
-  { id: APP_ACTIONS.showOverview, title: "Show the project overview", defaultChord: "mod+shift+8", group: "View" },
-  { id: APP_ACTIONS.showJobs, title: "Show repeat jobs", defaultChord: "mod+shift+9", group: "View" },
+  { id: APP_ACTIONS.showChanges, title: "Show changes", defaultChord: panel(1), group: "View" },
+  { id: APP_ACTIONS.showFiles, title: "Show files", defaultChord: panel(2), group: "View" },
+  { id: APP_ACTIONS.showGit, title: "Show git", defaultChord: panel(3), group: "View" },
+  { id: APP_ACTIONS.showPreview, title: "Show preview", defaultChord: panel(4), group: "View" },
+  { id: APP_ACTIONS.showSide, title: "Show Ask", defaultChord: panel(5), group: "View" },
+  { id: APP_ACTIONS.showTeam, title: "Show the team", defaultChord: panel(6), group: "View" },
+  { id: APP_ACTIONS.showIssues, title: "Show issues", defaultChord: panel(7), group: "View" },
+  { id: APP_ACTIONS.showOverview, title: "Show the project overview", defaultChord: panel(8), group: "View" },
+  { id: APP_ACTIONS.showJobs, title: "Show repeat jobs", defaultChord: panel(9), group: "View" },
 ]);

@@ -81,19 +81,19 @@ memchr = "2"
 windows-future = "0.3"
 zeroize = "1"
 
-[target.'cfg(not(windows))'.dependencies]
-notify-rust = "=4.19.0"
-
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { version = "0.15", default-features = false }
-# A picture of a page is asked of the web view itself. The same versions Tauri uses.
+# What the system itself is asked (`mac/`). The same versions Tauri uses.
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
+objc2-service-management = "0.3"
+objc2-user-notifications = "0.3"
 objc2-web-kit = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+notify-rust = "=4.19.0"
 # GTK is already loaded by the web view; the XDG portal backend would add a D-Bus dependency.
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 # The place of the two web views in the window, and failed loads. The versions Tauri uses.

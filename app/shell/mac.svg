@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- icon.svg for a Mac: the system wants every icon in the same shape, this large in its square. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#D97757"/>
+  <g transform="translate(106 100) scale(1.609)">
+    <rect x="158" y="112" width="64" height="288" rx="20" fill="#FFFFFF"/>
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M210 124h62a90 90 0 0 1 0 180h-62v-36h62a54 54 0 0 0 0-108h-62z"/>
+  </g>
+</svg>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, IconButton, Input, Kbd, Switch } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { chordFor, chordFromEvent, parseChord, reservedNote, useActions, type ActionDef } from "@/lib/keys";
+import { isMac } from "@/lib/keys/chords";
 import { updateSettings, updateUiSettings, useSettings, useUiSetting } from "@/stores";
 import { SectionTitle } from "./ui";
 
@@ -58,7 +59,7 @@ export function KeyboardSection() {
       if (!chord) return;
       const c = parseChord(chord);
       if (!c || !(c.ctrl || c.alt || c.meta || /^f\d+$/.test(c.key))) {
-        setHint("Hold Ctrl, Alt or ⌘ with the key, so it doesn't fire while you type.");
+        setHint(`Hold ${isMac ? "⌘, ⌥ or ⌃" : "Ctrl or Alt"} with the key, so it doesn't fire while you type.`);
         return;
       }
       const conflicts = conflictsFor(recording, chord, actions);
@@ -107,7 +108,7 @@ export function KeyboardSection() {
           <label htmlFor="kb-enter-sends" className="min-w-0 flex-1 text-sm text-fg">
             Enter sends the message
             <span className="block text-xs text-fg-subtle">
-              {enterSends ? "Shift+Enter adds a new line." : "Off: Enter adds a new line, Shift+Enter sends."} Ctrl+Enter always sends.
+              {enterSends ? "Shift+Enter adds a new line." : "Off: Enter adds a new line, Shift+Enter sends."} {isMac ? "⌘" : "Ctrl"}+Enter always sends.
             </span>
           </label>
           <Switch

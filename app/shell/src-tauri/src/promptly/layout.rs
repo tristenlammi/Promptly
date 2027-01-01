@@ -149,12 +149,23 @@ pub fn watch_loads(
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// That one is there is heard elsewhere (`as_on_a_mac` in `mod.rs`).
+#[cfg(target_os = "macos")]
 pub fn watch_loads(
-    _pane: &Webview,
+    pane: &Webview,
     app: &AppHandle,
     ended: impl Fn(&AppHandle, bool) + Send + 'static,
 ) {
-    // Not built for other systems yet: the page is shown as it is.
-    ended(app, true);
+    let app = app.clone();
+    let _ = pane.with_webview(move |view| {
+        let Some(here) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        // SAFETY: on the main thread, where the web view lives; it is there for this call.
+        let view = unsafe { &*view.inner().cast::<objc2_web_kit::WKWebView>() };
+        crate::mac::loads::watch(view, here, move || {
+            tracing::info!("Promptly's server could not be reached");
+            ended(&app, false);
+        });
+    });
 }

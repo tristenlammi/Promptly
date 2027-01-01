@@ -153,6 +153,12 @@ const SIZE_BACK: &str = r#"addEventListener("keydown", function (e) {
   tauri.invoke("desktop_size").catch(function () {});
 });"#;
 
+/// A Mac's web view does nothing when a page asks to be printed. So the page goes to an address
+/// that is none, which `navigating` takes for the wish it is.
+#[cfg(target_os = "macos")]
+const PRINT: &str = r#"window.print = function () { location.href = "promptly-print:"; };"#;
+const PRINTS: &str = "promptly-print";
+
 /// What the app's page is told (`promptly.state()` and the `pp-shell:promptly` event).
 #[derive(Debug, Clone, Serialize)]
 pub struct State {
@@ -204,7 +210,7 @@ pub fn state(app: &AppHandle, page: &str) -> State {
         lend: shell.promptly.feed.status(),
         apart: apart::out(app).into_iter().map(Side::name).collect(),
         sizes,
-        scale: sizes::scale(page),
+        scale: sizes::scale(app, page),
     }
 }
 
@@ -646,12 +652,14 @@ pub async fn open(app: &AppHandle) -> Result<(), String> {
 fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<()> {
     let main = apart::window_of(app, Side::Promptly).ok_or(tauri::Error::WindowNotFound)?;
     let (nav_app, nav_pin) = (app.clone(), pin.clone());
-    let (new_app, new_pin) = (app.clone(), pin);
+    let (new_app, new_pin) = (app.clone(), pin.clone());
     // It starts empty and is sent to the server once the app listens for failed loads: a
     // server that refuses at once would otherwise be missed.
     let blank: Url = "about:blank"
         .parse()
         .map_err(|_| tauri::Error::WindowNotFound)?;
+    #[cfg(target_os = "macos")]
+    let keeps = profile.clone();
     #[allow(unused_mut)]
     let mut builder = WebviewBuilder::new(PANE, WebviewUrl::External(blank))
         .data_directory(profile)
@@ -681,6 +689,10 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     {
         builder = builder.additional_browser_args(&engine_args());
     }
+    #[cfg(target_os = "macos")]
+    {
+        builder = as_on_a_mac(builder, pin, &keeps);
+    }
     // As small as can be until there is something to see.
     let pane = main.add_child(
         builder,
@@ -697,6 +709,68 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     });
     later(&handle, home);
     Ok(())
+}
+
+/// What WebView2 does by itself and a Mac's web view leaves to the app: the sign-in kept apart from
+/// that of every other page, downloads, the microphone and camera, and printing.
+#[cfg(target_os = "macos")]
+fn as_on_a_mac(
+    builder: WebviewBuilder<tauri::Wry>,
+    pin: Pin,
+    keeps: &Path,
+) -> WebviewBuilder<tauri::Wry> {
+    use tauri::webview::{DownloadEvent, PageLoadEvent, PermissionKind, PermissionResponse};
+    // The place of each, which is not said again when it is there.
+    let places = Mutex::new(std::collections::HashMap::<Url, std::path::PathBuf>::new());
+    let asks = pin.clone();
+    builder
+        .data_store_identifier(window::store(keeps))
+        .initialization_script(PRINT)
+        .on_page_load(|pane, load| {
+            if matches!(load.event(), PageLoadEvent::Finished) {
+                later(pane.app_handle(), landed);
+            }
+        })
+        // The system itself asks the person once whether the app may. A sign-in page never.
+        .on_permission_request(move |pane, kind| {
+            let own = pane.url().is_ok_and(|at| asks.is_same_origin(&at));
+            match kind {
+                PermissionKind::Microphone | PermissionKind::Camera if own => {
+                    PermissionResponse::Allow
+                }
+                _ => PermissionResponse::Deny,
+            }
+        })
+        .on_download(move |pane, event| match event {
+            // The place is settled already: in Downloads, under a name that is free.
+            DownloadEvent::Requested { url, destination } => {
+                let own = pane.url().is_ok_and(|at| pin.is_same_origin(&at));
+                if own {
+                    lock(&places).insert(url, destination.clone());
+                }
+                own
+            }
+            DownloadEvent::Finished { url, success, .. } => {
+                let place = lock(&places).remove(&url);
+                tracing::info!(success, "a download ended");
+                match place {
+                    Some(place) if success => crate::mac::downloaded(&place),
+                    _ => {
+                        let app = pane.app_handle().clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let _ = crate::notify::show(
+                                &app,
+                                "The download did not finish",
+                                "Try it again in Promptly.",
+                                crate::notify::Leads::Promptly(None),
+                            );
+                        });
+                    }
+                }
+                true
+            }
+            _ => true,
+        })
 }
 
 fn go(app: &AppHandle, to: Url) {
@@ -723,6 +797,16 @@ pub async fn lost(app: &AppHandle, again: bool) {
         set_status(app, Status::Unreachable);
     }
     later(app, arrange);
+}
+
+/// The system's window for printing Promptly's page, when that is what is to be seen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn print(app: &AppHandle) {
+    if let Some(pane) = pane(app).filter(|_| covers(app)) {
+        if let Err(e) = pane.print() {
+            tracing::warn!("the page could not be printed: {e}");
+        }
+    }
 }
 
 /// The server's start page.
@@ -832,6 +916,12 @@ fn look_for_it(app: &AppHandle) {
 /// The side is about to go somewhere. True lets it.
 fn navigating(app: &AppHandle, pin: &Pin, url: &Url) -> bool {
     let shell = app.state::<Shell>();
+    if url.scheme() == PRINTS {
+        if cfg!(target_os = "macos") {
+            later(app, print);
+        }
+        return false;
+    }
     let (from, provider) = {
         let live = lock(&shell.promptly.live);
         (live.heading.clone(), live.provider.clone())
@@ -935,6 +1025,10 @@ fn go_to_path(app: &AppHandle, path: Option<String>) {
 
 /// Does the app stay in the tray without a window?
 pub fn stays(app: &AppHandle) -> bool {
+    // On a Mac an app goes on without a window, until the person quits it.
+    if cfg!(target_os = "macos") {
+        return true;
+    }
     let shell = app.state::<Shell>();
     let jobs = lock(&shell.engine).as_ref().is_some_and(|e| e.has_jobs());
     let server = lock(&shell.promptly.settings).server.is_some();
@@ -949,7 +1043,9 @@ pub fn close_to_tray(app: &AppHandle) -> bool {
         return false;
     }
     let shell = app.state::<Shell>();
-    let first = !std::mem::replace(&mut lock(&shell.promptly.settings).tray_hint_shown, true);
+    // Nobody with a Mac needs to be told.
+    let first = !cfg!(target_os = "macos")
+        && !std::mem::replace(&mut lock(&shell.promptly.settings).tray_hint_shown, true);
     if let Some(main) = window::main(app) {
         let _ = main.hide();
     }
