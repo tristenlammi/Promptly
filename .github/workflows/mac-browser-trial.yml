@@ -1,0 +1,81 @@
+name: Mac browser trial
+
+# Throwaway: can Promptly's browser be built on Apple's engine? See trial/mac-browser.
+on:
+  push:
+    branches: [mac-browser-trial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-browser-trial
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: ${{ matrix.os }} ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+        part: ["passwords again", "shield", "shield-chromium", "rest"]
+        include:
+          - part: "passwords again"
+            name: passwords
+          - part: "shield"
+            name: adblock
+          - part: "shield-chromium"
+            name: adblock-chromium
+          - part: "rest"
+            name: rest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - name: Packages
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund) & a=$!
+          (cd e2e && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
+          wait $a
+      - name: Build the browser and the extension
+        working-directory: trial/mac-browser
+        run: |
+          sw_vers; xcodebuild -version; swift --version
+          node build.mjs
+          curl -fsSLo ubol.zip https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1223.54/uBOLite_2026.1223.54.safari.zip
+          shasum -a 256 ubol.zip
+          ditto -x -k ubol.zip dist/uBOL-zip
+          ditto -x -k ../../app/shell/shield/uBOLite_2026.1223.54.chromium.zip dist/uBOL-chromium-zip
+          for n in uBOL uBOL-chromium; do m=$(find dist/$n-zip -name manifest.json -not -path '*/_*' | head -1); mv "$(dirname "$m")" dist/$n; done
+          app="dist/Promptly browser trial.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp Info.plist "$app/Contents/Info.plist"
+          cp -R dist/uBOL "$app/Contents/Resources/uBOL"
+          swiftc -O -target arm64-apple-macos15.4 -swift-version 5 Trial.swift -o "$app/Contents/MacOS/trial"
+          codesign --force --deep -s - "$app"
+      - name: Try it
+        working-directory: trial/mac-browser
+        run: node run.mjs "dist/Promptly browser trial.app" "$RUNNER_TEMP/seen" ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.os }}-${{ matrix.name }}
+          path: ${{ runner.temp }}/seen
+          if-no-files-found: ignore
+      - name: Pack the app
+        if: matrix.os == 'macos-26' && matrix.name == 'rest'
+        working-directory: trial/mac-browser
+        run: ditto -c -k --keepParent "dist/Promptly browser trial.app" trial-app.zip
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-26' && matrix.name == 'rest'
+        with:
+          name: trial-app
+          path: trial/mac-browser/trial-app.zip
