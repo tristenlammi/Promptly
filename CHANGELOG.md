@@ -21,6 +21,14 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Promptly for Mac: Promptly in its own window, with Projects for AI coding agents, an icon in the menu bar, notifications and the Mac's own shortcuts. For Macs with an Apple chip and macOS 14 or newer. It has no browser side, and doesn't update itself yet. Download it under Install apps, which also says how to open it the first time.
+
+### Changed
+
+- Install apps shows every way to have Promptly on one page, the same on every device: Windows, Mac, Android, iPhone and iPad, and any other computer. The steps for each are one click away.
+
 ## [0.80.1] - 2027-01-01
 
 ### Changed

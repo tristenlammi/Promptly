@@ -1,19 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Car, CheckCircle2, ChevronDown, Download, KeyRound, Loader2, Monitor, Smartphone } from "lucide-react";
+import { ArrowUpRight, Car, ChevronDown, Download, KeyRound, Loader2, Monitor } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
-import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { OpenInBrowserGuide } from "@/components/pwa/OpenInBrowserGuide";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { desktopInfo } from "@/lib/desktop";
 import { isStandaloneDisplay, useInstallPrompt } from "@/lib/installPrompt";
 import { toast } from "@/store/toastStore";
 
 import { porchApi } from "@/api/porch";
 
 import { itemsApi } from "./api";
-import { isWindows, useWindowsApp, WindowsAppCard } from "./WindowsAppCard";
+import { GetPromptly, megabytes, useDownloadInfo } from "./GetPromptly";
 import "./ui/items.css";
 
 /** ``/apps/install`` — every part of Promptly that installs as its own app
@@ -98,72 +98,8 @@ function withInstall(href: string): string {
   return href + (href.includes("?") ? "&" : "?") + "install=1";
 }
 
-function isAndroid(): boolean {
-  return /android/i.test(navigator.userAgent);
-}
-
-/** "Promptly for Android": one app that puts every part of Promptly on the
- *  phone as its own icon (P Rooms, P Workout…), full screen — no browser
- *  install steps. Shown on Android when the server has the APK. */
-function useAndroidApk() {
-  return useQuery({
-    queryKey: ["android-apk"],
-    queryFn: async () => {
-      const r = await fetch("/downloads/Promptly.json", { cache: "no-store" });
-      return r.ok ? ((await r.json()) as { version: string; size_bytes: number }) : null;
-    },
-    staleTime: 60_000,
-  }).data;
-}
-
-function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
-  const apk = useAndroidApk();
-  if (!apk) return null;
-  // The phone pre-ticks these in its app picker: the built-in apps plus every
-  // app you've added here.
-  const apps = ["photos", "rooms", "calendar", "mail", "maps", ...kinds].join(",");
-  const setup = `promptlyapp://setup?server=${encodeURIComponent(location.origin)}&apps=${encodeURIComponent(apps)}`;
-  return (
-    <section className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 ui-card p-4"}>
-      <div className="flex items-center gap-3">
-        {!bare && <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />}
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Smartphone className="h-4 w-4 text-[var(--text-muted)]" /> Promptly for Android
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            Promptly on your phone, plus the apps you choose as their own icons (P Rooms, P Workout), full screen,
-            with notifications and photo backup.
-          </p>
-        </div>
-      </div>
-      <ol className="flex flex-col gap-2 text-sm text-[var(--text)]">
-        <li className="flex flex-wrap items-center gap-2">
-          <span>1.</span>
-          <a
-            href="/downloads/Promptly.apk"
-            download
-            {...DOWNLOAD_BUTTON}
-          >
-            <Download className="h-4 w-4" /> Download ({Math.round(apk.size_bytes / 1048576)} MB)
-          </a>
-          <span className="text-xs text-[var(--text-muted)]">from Promptly&apos;s page on GitHub</span>
-        </li>
-        <li>2. Open the download to install it. If your phone asks, allow installs from your browser.</li>
-        <li className="flex flex-wrap items-center gap-2">
-          <span>3.</span>
-          <a href={setup} className="ui-btn" data-variant="secondary">
-            Set up the app
-          </a>
-          <span className="text-xs text-[var(--text-muted)]">connects it to this Promptly</span>
-        </li>
-      </ol>
-    </section>
-  );
-}
-
 /** P Maps on a car's screen: Android Auto only runs apps installed from Google Play, so
- *  the car needs the Play copy of Promptly for Android, not the download above. */
+ *  the car needs the Play copy of Promptly for Android, not the download on this page. */
 function AndroidAutoCard() {
   return (
     <section aria-labelledby="android-auto-title" className="flex flex-col gap-3 ui-card p-4">
@@ -200,33 +136,12 @@ function AndroidAutoCard() {
   );
 }
 
-function isIos(): boolean {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-}
-
-function megabytes(bytes: number): string {
-  return `${(bytes / 1048576).toFixed(1)} MB`;
-}
-
 const DOWNLOAD_BUTTON = { className: "ui-btn", "data-variant": "primary" } as const;
-
-/** A version file in /downloads, or null if this server doesn't have that download. */
-function useDownloadInfo<T>(file: string) {
-  return useQuery({
-    queryKey: ["download-info", file],
-    queryFn: async () => {
-      const r = await fetch(`/downloads/${file}`, { cache: "no-store" });
-      return r.ok ? ((await r.json()) as T) : null;
-    },
-    retry: false,
-    staleTime: 60_000,
-  }).data;
-}
 
 /** Promptly Passwords for Windows: quick search, Windows Hello and typing logins into other
  *  programs. Not code-signed yet, so Windows warns about it. */
 function WindowsPasswordsCard() {
-  const info = useDownloadInfo<{ version: string; size_bytes: number }>("PromptlyPasswords.json");
+  const info = useDownloadInfo("PromptlyPasswords.json");
   if (!info) return null;
   return (
     <section className="flex flex-col gap-3 ui-card p-4">
@@ -303,12 +218,9 @@ export function InstallAppsPage() {
   const { data: porchOn } = useQuery({ queryKey: ["porch", "available"], queryFn: porchApi.available, staleTime: 5 * 60_000 });
   const [busy, setBusy] = useState<string | null>(null);
   const install = useInstallPrompt();
+  // In Promptly for Windows or Mac there is no browser to install anything.
+  const inApp = !!useQuery({ queryKey: ["desktop-info"], queryFn: desktopInfo, staleTime: Infinity }).data;
   const standalone = install.standalone || install.installed;
-  const ios = isIos();
-  const android = isAndroid();
-  const device = ios ? (/ipad/i.test(navigator.userAgent) ? "iPad" : "iPhone") : android ? "phone" : "computer";
-  const apkReady = !!useAndroidApk();
-  const windowsApp = useWindowsApp();
   // Inside an installed app a page just opens in the same app window, where
   // the browser won't offer an install: hand it to the browser instead.
   const [handoff, setHandoff] = useState<{ row: Installable; url: string } | null>(null);
@@ -375,71 +287,26 @@ export function InstallAppsPage() {
       <PageHeader title="Install apps" onBack={() => navigate("/apps")} backLabel="Your apps" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
-          {windowsApp ? (
-            <WindowsAppCard app={windowsApp} />
-          ) : windowsApp === undefined ? null : (
-            <section
-              id="this-device"
-              aria-labelledby="this-device-title"
-              className="flex flex-col gap-3 ui-card p-4"
-              data-testid="install-this-device"
-            >
-              <div className="flex items-center gap-3">
-                <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
-                <div className="min-w-0 flex-1">
-                  <h2 id="this-device-title" className="text-base font-semibold text-[var(--text)]">
-                    {standalone ? "Promptly is installed" : `Install Promptly on this ${device}`}
-                  </h2>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {standalone
-                      ? "You're using it as an app right now."
-                      : "Recommended. It opens full screen with its own icon, and can send you message alerts."}
-                  </p>
-                </div>
-              </div>
-              {standalone ? (
-                <p className="flex items-center gap-2 text-sm text-[var(--text)]">
-                  <CheckCircle2 className="h-4 w-4 text-[var(--success)]" aria-hidden /> Nothing more to do here.
-                </p>
-              ) : ios ? (
-                <IosHomeScreenSteps />
-              ) : android && apkReady ? (
-                <AndroidAppCard kinds={(apps ?? []).map((a) => a.kind)} bare />
-              ) : (
-                <div className="flex flex-col gap-2 text-sm text-[var(--text)]">
-                  <button
-                    type="button"
-                    onClick={() => (install.canPrompt ? void install.prompt() : void go(CORE[0], true))}
-                    disabled={busy !== null}
-                    {...DOWNLOAD_BUTTON}
-                    style={{ alignSelf: "flex-start" }}
-                  >
-                    {busy === "promptly:i" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    Install Promptly
-                  </button>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {android
-                      ? "If nothing appears, open Chrome's ⋮ menu and choose Install app or Add to Home screen."
-                      : "If nothing appears, look for the install icon at the right of the address bar, or your browser's menu, Install Promptly."}
-                  </p>
-                </div>
-              )}
-            </section>
-          )}
+          <GetPromptly
+            kinds={(apps ?? []).map((a) => a.kind)}
+            install={standalone || inApp ? null : () => (install.canPrompt ? void install.prompt() : void go(CORE[0], true))}
+            busy={busy === "promptly:i"}
+            standalone={standalone && !inApp}
+          />
 
           <details className="group ui-card" data-testid="install-more">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--text)] [&::-webkit-details-marker]:hidden">
               <ChevronDown className="h-4 w-4 transition group-open:rotate-180" aria-hidden />
-              More: each app on its own{android ? ", Android Auto" : ""}
+              More: each app on its own, Android Auto, Passwords
             </summary>
             <div className="flex flex-col gap-6 border-t border-[var(--border)] p-4">
               <p className="text-sm text-[var(--text-muted)]">
-                Put any part of Promptly on your home screen or desktop as its own app, with its own icon and window. Everything stays in your Promptly, so search and chats still see it.
-                {ios && " On iPhone and iPad: tap Install, then Share, Add to Home Screen on the page that opens."}
+                Put any part of Promptly on your home screen or desktop as its own app, with its own icon and window. Everything stays in your Promptly, so search and chats still see it.{" "}
+                On iPhone and iPad: tap Install, then Share, Add to Home Screen on the page that opens.
               </p>
-              {!ios && <AndroidAutoCard />}
-              {isWindows() && <WindowsPasswordsCard />}
-              {!android && !ios && <FirefoxPasswordsCard />}
+              <AndroidAutoCard />
+              <WindowsPasswordsCard />
+              <FirefoxPasswordsCard />
 
               <section className="flex flex-col gap-2">
                 <h2 className="px-1 text-sm font-semibold text-[var(--text)]">Promptly</h2>

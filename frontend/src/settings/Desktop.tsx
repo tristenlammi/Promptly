@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ComputersPanel } from "@/components/account/ComputersPanel";
-import { useWindowsApp } from "@/items/WindowsAppCard";
+import { useDownloadInfo, WINDOWS } from "@/items/GetPromptly";
 import { desktopInfo, desktopSettings } from "@/lib/desktop";
 import { toast } from "@/store/toastStore";
 
@@ -16,14 +16,15 @@ async function openThere(place: "browser" | "projects") {
 /** The browser is in Promptly for Windows, and so are its settings. */
 export function Browser() {
   const app = useDesktop();
-  const offer = useWindowsApp();
-  return app ? (
+  const offer = useDownloadInfo(WINDOWS);
+  // Promptly for Mac has no browser in it.
+  return app && app.os !== "macos" ? (
     <Rows hint="Blocking ads and trackers, sites, history, how it looks, and your other computers.">
       <Go at="browser-own" title="The browser's settings" detail="They open in the app" onClick={() => void openThere("browser")} />
     </Rows>
   ) : (
     <Rows hint="The browser is a part of Promptly for Windows. Its settings are there: open the browser, then Settings.">
-      <Go at="browser-default" to="/apps/install" title="Get Promptly for Windows" detail={offer && !offer.inside ? `Version ${offer.version}` : "Open this on a computer with Windows"} />
+      <Go at="browser-default" to="/apps/install" title="Get Promptly for Windows" detail={offer ? `Version ${offer.version}` : "For a computer with Windows"} />
     </Rows>
   );
 }

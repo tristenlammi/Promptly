@@ -178,7 +178,7 @@ export function useInstallTile(on: boolean): Def | undefined {
     full: true,
     body: () => (
       <div data-testid="today-install-nudge" className="grid">
-        <Tile title="As an app" aside={<IconButton label="Hide this" icon={X} onClick={dismiss} className="!-my-2 !-mr-2" />} actions={<LinkButton to="/apps/install#this-device">Show me how</LinkButton>}>
+        <Tile title="As an app" aside={<IconButton label="Hide this" icon={X} onClick={dismiss} className="!-my-2 !-mr-2" />} actions={<LinkButton to={ios ? "/apps/install#iphone" : "/apps/install"}>Show me how</LinkButton>}>
           <p className="tl-say flex gap-2">
             <Download className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
             {ios ? "Add Promptly to your Home Screen" : "Put Promptly on this device"}

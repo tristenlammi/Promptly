@@ -16,7 +16,7 @@ export interface SubscriptionSummary {
   app?: boolean;
   /** A phone's browser, quiet while the app on that phone does it instead. */
   covered?: boolean;
-  /** Promptly for desktop (the installed Windows app). */
+  /** Promptly for desktop (the installed Windows or Mac app). */
   desktop?: boolean;
 }
 

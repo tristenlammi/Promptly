@@ -372,7 +372,7 @@ function Devices({ push }: { push: ReturnType<typeof usePushSubscription> }) {
 }
 
 function nameOf(d: SubscriptionSummary): string {
-  if (d.desktop) return "Promptly for Windows";
+  if (d.desktop) return /Mac OS X/i.test(d.user_agent ?? "") ? "Promptly for Mac" : "Promptly for Windows";
   if (d.app) return "The Promptly app";
   const ua = d.user_agent ?? "";
   const on = /iPhone/i.test(ua) ? "iPhone" : /iPad/i.test(ua) ? "iPad" : /Android/i.test(ua) ? "Android" : /Windows/i.test(ua) ? "Windows" : /Mac/i.test(ua) ? "a Mac" : /Linux/i.test(ua) ? "Linux" : "";

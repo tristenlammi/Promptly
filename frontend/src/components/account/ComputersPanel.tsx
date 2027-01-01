@@ -82,7 +82,7 @@ export function ComputersPanel() {
           </Row>
         ))}
         {!code && (
-          <Row at="computers" title="Connect a computer" detail="Turn it on in Promptly for Windows: Projects, Settings, General. It shows a code." under>
+          <Row at="computers" title="Connect a computer" detail="Turn it on in Promptly for Windows or Mac: Projects, Settings, General. It shows a code." under>
             <form
               className="flex w-full items-center gap-2"
               onSubmit={(e) => {

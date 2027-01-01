@@ -249,6 +249,11 @@ The app is signed "ad hoc", which a Mac needs to run it at all. On another Mac i
 the person allows it in System Settings, Privacy & Security; and as each build counts as another
 program, the keychain asks again after every update. Both end with an Apple Developer account.
 
+**To hand it out:** push, wait for "Mac app" to pass, then `node app/scripts/publish-mac.mjs`. It takes
+the `.dmg` of the run that passed on exactly this code and puts it in `frontend/public/downloads/`
+(`Promptly.dmg` and `PromptlyMac.json`), where the Install apps page offers it. It does not update
+itself: people download the next one by hand.
+
 There is no browser side. What the system does in another way there:
 
 - **Programs** (`pp_proc::take_login_path`): the Dock gives an app next to no `PATH`, so the

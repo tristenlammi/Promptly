@@ -52,7 +52,7 @@ export function MeMenu({ open, onClose, anchor, onPick }: { open: boolean; onClo
     { label: "Archived chats", icon: Archive, onSelect: go("/archive") },
     { label: "Trash", icon: Trash2, onSelect: go("/trash") },
     { type: "divider" },
-    !install.installed && !install.standalone && install.ios && { label: "Add to Home Screen", icon: Download, onSelect: go("/apps/install#this-device") },
+    !install.installed && !install.standalone && install.ios && { label: "Add to Home Screen", icon: Download, onSelect: go("/apps/install#iphone") },
     !install.installed && !install.standalone && !install.ios && install.canPrompt && { label: "Install Promptly", icon: Download, onSelect: then(() => void install.prompt()) },
     { label: "Send feedback", icon: MessageSquare, onSelect: then(() => show("feedback")) },
     { label: "Log out", icon: LogOut, onSelect: then(() => void logout()) },
