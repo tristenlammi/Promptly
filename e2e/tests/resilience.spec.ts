@@ -74,7 +74,7 @@ test.describe("resilience", () => {
         : route.fallback()
     );
     // Pin has no error handling of its own — it used to fail silently.
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("region", { name: "Today" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
+    await page.getByRole("navigation", { name: "Your chats" }).getByRole("region", { name: "Today" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
     await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
 
     const toasts = page.locator('[aria-live="polite"]');

@@ -21,6 +21,21 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Forgot your password? A phone or computer where you're still signed in can let you back in: it shows who is asking and a number to compare, and you say yes or no.
+- People: a link for somebody who forgot their password. Send it or let them scan it, and they choose a new one themselves. It works once, for a day, and they're told about it.
+- Settings, Passwords and devices: add, change or remove your own email address, so you can get yourself back in.
+- Today: somebody new sees who's here and says hi with one tap, adds a first photo and gets a few things to ask. Each part goes when it's done, and all of it after a week.
+- Inviting somebody: choose which groups in Rooms they join, and whether they can read what was said before.
+
+### Changed
+
+- The place where you talk with Promptly's AI is now called Ask. Rooms, where you talk with each other, is in the phone's bottom bar.
+- Joining is shorter: your picture, notifications, and saying hi. Keeping your photos safe and the password vault are offered on Today some days later, one at a time.
+- "Forgot password?" shows the ways that work on your Promptly, in plain words.
+- When the AI isn't set up, Promptly says who to ask, and whoever runs it gets a button to where it's set up.
+
 ### Fixed
 
 - Chat: a message's menu, the model list beside Regenerate and a reply's details are no longer cut off by the message box.

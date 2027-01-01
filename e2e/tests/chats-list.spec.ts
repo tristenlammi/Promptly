@@ -4,7 +4,7 @@ test.describe("the list of chats", () => {
   test("older chats load as you scroll, and folders show their own chats", async ({ alice: page }) => {
     await page.goto("/chat");
     await ready(page);
-    const chats = page.getByRole("navigation", { name: "Chats" });
+    const chats = page.getByRole("navigation", { name: "Your chats" });
 
     // The seed's 70 old chats (plus every earlier run's chats) are more
     // than one page, so the oldest isn't there until you scroll to it.
@@ -30,12 +30,12 @@ test.describe("the list of chats", () => {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.goto("/chat");
     await ready(page);
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: "New chat", exact: true }).first().click();
+    await page.getByRole("navigation", { name: "Your chats" }).getByRole("link", { name: "New chat", exact: true }).first().click();
     await expect(page.getByRole("textbox", { name: "Message Promptly..." })).toBeVisible();
     // The box to write in has the dock's place.
     await expect(page.getByRole("navigation", { name: "Dock" })).toBeHidden();
     await page.goBack();
-    await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Your chats" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Dock" })).toBeVisible();
   });
 });
