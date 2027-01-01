@@ -182,7 +182,7 @@ function FromADevice({ onBack }: { onBack: () => void }) {
     return (
       <Door title="Now look at your other device" key="code" data-way="code">
         <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-          Open Promptly there. It asks if this is you, and shows this same number. Is it the same? Then say yes.
+          Open Promptly there. It asks if this is you. Type this number there.
         </p>
         <p className="my-6 text-center text-[2.5rem] font-semibold leading-none tracking-[0.08em] tabular-nums" data-testid="back-in-code" aria-label={`Number ${asked.code.split("").join(" ")}`}>
           {asked.code.slice(0, 3)} {asked.code.slice(3)}

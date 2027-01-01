@@ -277,7 +277,8 @@ async def test_a_device_you_are_signed_in_on_lets_you_back_in(client, db, admin,
     assert (await _finish(client, a)).status_code == 409  # not before the yes
 
     shown = (await client.get("/api/auth/back-in/asks", headers=old)).json()
-    assert [(x["id"], x["code"], x["device"]) for x in shown] == [(a["id"], a["code"], "Safari on an iPhone")]
+    assert [(x["id"], x["device"]) for x in shown] == [(a["id"], "Safari on an iPhone")]
+    assert a["code"] not in str(shown)  # it's typed over from the other screen
     assert (await _answer(client, sam, a)).status_code == 204
     assert (await client.get("/api/auth/back-in/asks", headers=old)).json() == []
     assert await _state(client, a) == "yes"
@@ -315,15 +316,28 @@ async def test_nobody_else_can_answer(client, db, admin, sam, told):
     b = await _ask(client, "Sam")
     assert await _state(client, {**a, "secret": b["secret"]}) == "over"
     wrong = f"{(int(a['code']) + 1) % 1_000_000:06d}"
-    assert (await _answer(client, sam, a, code=wrong)).status_code == 404
+    assert (await _answer(client, sam, a, code=wrong)).status_code == 422
     assert await _state(client, a) == "waiting"
-    assert (await _answer(client, sam, a, code=a["code"])).status_code == 204
+    assert (await _answer(client, sam, a, code=f"{a['code'][:3]} {a['code'][3:]}")).status_code == 204
     assert await _state(client, b) == "waiting"  # a yes is for that one alone
+
+
+async def test_a_yes_without_the_number_lets_nobody_in(client, db, sam, told):
+    a = await _ask(client, "Sam")
+    path, h = f"/api/auth/back-in/asks/{a['id']}", _auth(sam)
+    assert (await client.post(path, headers=h, json={"yes": True})).status_code == 422
+    wrong = f"{(int(a['code']) + 1) % 1_000_000:06d}"
+    assert (await _answer(client, sam, a, code=wrong)).status_code == 422
+    assert (await _answer(client, sam, a, code=wrong)).status_code == 404  # the third is a no
+    assert await _state(client, a) == "no"
+    assert (await _answer(client, sam, a)).status_code == 404
+    assert (await _finish(client, a)).status_code == 409
 
 
 async def test_no_is_no(client, db, sam, told):
     a = await _ask(client, "Sam")
-    assert (await _answer(client, sam, a, yes=False)).status_code == 204
+    r = await client.post(f"/api/auth/back-in/asks/{a['id']}", headers=_auth(sam), json={"yes": False})
+    assert r.status_code == 204  # a no needs no number
     assert await _state(client, a) == "no"
     assert (await _answer(client, sam, a)).status_code == 404  # answered
     assert (await _finish(client, a)).status_code == 409

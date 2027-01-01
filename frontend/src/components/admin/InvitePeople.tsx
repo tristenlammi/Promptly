@@ -226,7 +226,7 @@ function InviteDialog({
   const [family, setFamily] = useState<string | null>(null);
   const [calendars, setCalendars] = useState<Set<string> | null>(null);
   const [groups, setGroups] = useState<Set<string> | null>(null);
-  const [history, setHistory] = useState(true);
+  const [history, setHistory] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +239,7 @@ function InviteDialog({
     setFamily(null);
     setCalendars(null);
     setGroups(null);
-    setHistory(true);
+    setHistory(false);
     setAdmin(false);
     setError(null);
   }, [open]);
@@ -382,7 +382,7 @@ function InviteDialog({
             </Picks>
             {inGroups.size > 0 && (
               <div className="motion-fade-in -mx-3 mt-1">
-                <ToggleRow title="They can read what was said before" checked={history} onChange={setHistory} />
+                <ToggleRow title="They can read what was said before" detail={history ? undefined : "They see messages from when they join"} checked={history} onChange={setHistory} />
               </div>
             )}
           </div>

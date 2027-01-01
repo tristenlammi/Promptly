@@ -23,7 +23,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Added
 
-- Forgot your password? A phone or computer where you're still signed in can let you back in: it shows who is asking and a number to compare, and you say yes or no.
+- Forgot your password? A phone or computer where you're still signed in can let you back in: it asks if it's you, and you type the number that's on the other screen.
 - People: a link for somebody who forgot their password. Send it or let them scan it, and they choose a new one themselves. It works once, for a day, and they're told about it.
 - Settings, Passwords and devices: add, change or remove your own email address, so you can get yourself back in.
 - Today: somebody new sees who's here and says hi with one tap, adds a first photo and gets a few things to ask. Each part goes when it's done, and all of it after a week.

@@ -1,17 +1,17 @@
 """Asking a device you're still signed in on to let you back in.
 
 The page without a session sends a name and gets a six-digit code to show. The
-devices that name is signed in on are told, show the same code with what is
-asking, and answer yes or no. After a yes the page may choose a new password,
-once.
+devices that name is signed in on are told what is asking, and answer no, or
+yes by typing that code. After a yes the page may choose a new password, once.
 
 What keeps it safe:
 
 * **Nothing tells a stranger whether a name exists.** An unknown name, an
   account that's off and one nobody answers get the same reply, take the same
   steps here, and simply run out.
-* **The code is compared by a person**, and sent along with the yes, so a yes
-  can only be for the request they were looking at.
+* **A yes is the code, typed over from the page that asks.** The device is
+  never shown it, so nobody lets a stranger in by tapping yes without
+  looking. Three wrong ones are a no.
 * **Only that person's own sessions** see or answer it, and only a real
   session: an app password (a phone's backup, a widget) can't.
 * It lasts five minutes, is answered once and used once, and dies when they
@@ -43,14 +43,18 @@ ASK_SECONDS = 300
 CHOOSE_SECONDS = 600
 # Times an hour one name reaches its devices.
 PER_HOUR = 5
+# Wrong codes before it counts as a no.
+TRIES = 3
 
 _ASK = "promptly:back-in:ask:{}"
 _SAID = "promptly:back-in:said:{}"
 _USED = "promptly:back-in:used:{}"
 _MINE = "promptly:back-in:mine:{}"
 _COUNT = "promptly:back-in:count:{}"
+_WRONG = "promptly:back-in:wrong:{}"
 
 Said = Literal["yes", "no"]
+Answered = Literal["ok", "wrong", "over"]
 
 
 @dataclass(slots=True)
@@ -227,18 +231,28 @@ async def mine(user: User, ask_id: str) -> Ask | None:
     return ask if await _said(ask.id) is None else None
 
 
-async def answer(user: User, ask_id: str, code: str, yes: bool) -> bool:
-    """One answer, and only to the code they were looking at."""
+async def answer(user: User, ask_id: str, code: str, yes: bool) -> Answered:
+    """One answer: a no, or a yes with the code that's on the other screen."""
     from app.redis_client import redis
 
     ask = await mine(user, ask_id)
-    if ask is None or not secrets.compare_digest(ask.code.encode(), code.strip().encode()):
-        return False
+    if ask is None:
+        return "over"
+    if yes:
+        # Counted before it's compared, so many at once get no more tries.
+        tries = int(await redis.incr(_WRONG.format(ask.id)))
+        await redis.expire(_WRONG.format(ask.id), CHOOSE_SECONDS)
+        right = tries <= TRIES and secrets.compare_digest(ask.code.encode(), re.sub(r"\s", "", code).encode())
+        if not right:
+            if tries < TRIES:
+                return "wrong"
+            await redis.set(_SAID.format(ask.id), "no", ex=CHOOSE_SECONDS, nx=True)
+            return "over"
     if not await redis.set(_SAID.format(ask.id), "yes" if yes else "no", ex=CHOOSE_SECONDS, nx=True):
-        return False
+        return "over"
     if yes:
         await redis.expire(_ASK.format(ask.id), CHOOSE_SECONDS)
-    return True
+    return "ok"
 
 
 # ------------------------------------------------------- on the page that asks
@@ -281,9 +295,9 @@ async def use_up(ask_id: str) -> bool:
 
 
 def out(ask: Ask) -> dict[str, Any]:
+    """For the device that's asked. Not the code: that's for them to type."""
     return {
         "id": ask.id,
-        "code": ask.code,
         "device": ask.device,
         "address": ask.address,
         "asked_at": ask.at,

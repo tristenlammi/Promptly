@@ -4,8 +4,6 @@ import type { AuthResponse } from "./types";
 /** What another device is asked: is this you? */
 export interface BackInAsk {
   id: string;
-  /** Shown on both, to compare. */
-  code: string;
   device: string;
   /** Where it's asking from, when that says anything. */
   address: string;
@@ -41,8 +39,9 @@ export const backInApi = {
   async asks(): Promise<BackInAsk[]> {
     return (await apiClient.get<BackInAsk[]>("/auth/back-in/asks")).data;
   },
-  async answer(a: BackInAsk, yes: boolean): Promise<void> {
-    await apiClient.post(`/auth/back-in/asks/${a.id}`, { code: a.code, yes });
+  /** Yes takes the number on the other screen; null is a no. */
+  async answer(a: BackInAsk, code: string | null): Promise<void> {
+    await apiClient.post(`/auth/back-in/asks/${a.id}`, code === null ? { yes: false } : { yes: true, code });
   },
   /** The link somebody who runs this Promptly made. */
   async look(token: string): Promise<{ username: string; avatar_url: string | null; color: string | null }> {

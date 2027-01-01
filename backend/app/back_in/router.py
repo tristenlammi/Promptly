@@ -13,7 +13,7 @@ Without signing in (secrets come in the body, never in an address):
 On a device that's signed in:
 
     GET  /api/auth/back-in/asks          what's asking for you now
-    POST /api/auth/back-in/asks/{id}     yes or no, with the code it shows
+    POST /api/auth/back-in/asks/{id}     no, or yes with the code it shows
 
 An admin makes a link at ``POST /api/admin/users/{id}/back-in-link``
 (``admin/router.py``, beside the other password actions).
@@ -52,6 +52,7 @@ _LIMIT_STATE = rate_limit(parse("120/minute"), bucket="back_in_state")
 _LIMIT_ANSWER = rate_limit(parse("20/minute"), bucket="back_in_answer")
 
 OVER = "That took too long, or it was answered already. Ask again."
+WRONG = "That isn't the number. Look at the other screen again."
 
 
 def _not_here() -> None:
@@ -167,13 +168,13 @@ async def ask_finish(
 
 
 class AnswerIn(BaseModel):
-    code: str = Field(max_length=12)
     yes: bool
+    # A yes needs it: typed over from the page that asks.
+    code: str = Field(default="", max_length=12)
 
 
 class AskShown(BaseModel):
     id: str
-    code: str
     device: str
     address: str
     asked_at: datetime
@@ -195,11 +196,14 @@ async def answer_ask(
     user: User = Depends(get_current_user),
     _: None = Depends(_LIMIT_ANSWER),
 ) -> None:
-    """Somebody else's, an old one, one that's answered and a wrong code are
-    all the same answer."""
+    """Somebody else's, an old one and one that's answered are the same
+    answer. A wrong code may be typed again, twice."""
     from app.bell import dealt
 
-    if not await asks.answer(user, ask_id, body.code, body.yes):
+    said = await asks.answer(user, ask_id, body.code, body.yes)
+    if said == "wrong":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, WRONG)
+    if said == "over":
         raise HTTPException(status.HTTP_404_NOT_FOUND, OVER)
     await record_event(
         db,

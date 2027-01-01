@@ -8,7 +8,7 @@ const NEW = `Marmalade-${stamp}-9`;
 
 test.beforeEach(() => test.setTimeout(240_000));
 
-test("another device lets you back in, after comparing the number", async ({ dana: admin, browser }) => {
+test("another device lets you back in, with the number from the other screen", async ({ dana: admin, browser }) => {
   const name = `Ola${stamp}`;
   const signedIn = await phone(browser);
   await join(signedIn, await invite(admin, name), name);
@@ -27,10 +27,12 @@ test("another device lets you back in, after comparing the number", async ({ dan
     return (await page.getByTestId("back-in-code").innerText()).trim();
   };
   await page.getByRole("button", { name: /Use another device/ }).click();
-  const first = await askFor();
+  await askFor();
   await signedIn.reload();
   const question = signedIn.getByRole("dialog", { name: "Is this you?" });
-  await expect(question).toContainText(first, { timeout: 30_000 });
+  await expect(question).toBeVisible({ timeout: 30_000 });
+  // It can't be waved through: the number is on the other screen only.
+  await expect(question.getByRole("button", { name: "Yes, it's me" })).toBeDisabled();
   await question.getByRole("button", { name: "No, not me" }).click();
   await expect(page.getByRole("heading", { name: "Somebody said no" })).toBeVisible({ timeout: 15_000 });
 
@@ -38,7 +40,11 @@ test("another device lets you back in, after comparing the number", async ({ dan
   await page.getByRole("button", { name: "Ask again" }).click();
   const second = await askFor();
   await signedIn.reload();
-  await expect(question).toContainText(second, { timeout: 30_000 });
+  const number = question.getByRole("textbox", { name: "The number on the other screen" });
+  await number.fill(second === "000 000" ? "111 111" : "000 000");
+  await question.getByRole("button", { name: "Yes, it's me" }).click();
+  await expect(question.getByRole("alert")).toHaveText(/isn't the number/);
+  await number.fill(second);
   await question.getByRole("button", { name: "Yes, it's me" }).click();
   await page.getByLabel("Password", { exact: true }).fill(NEW, { timeout: 15_000 });
   await page.getByRole("button", { name: "Save and sign in" }).click();

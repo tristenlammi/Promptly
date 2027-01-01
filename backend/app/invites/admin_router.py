@@ -229,7 +229,7 @@ async def take_back(
 
 async def _groups(db: AsyncSession, actor: User, family: str) -> list[dict[str, Any]]:
     """The groups in Rooms the admin looks after: theirs, never anybody
-    else's. "suggested": the family's own, when it's plain which that is."""
+    else's. "suggested": the family's own, when its name says so."""
     from app.rooms import groups, names
 
     found = [(space, n) for space, n in await core.own_groups(db, actor.id) if n < groups.MAX_PEOPLE]
@@ -246,7 +246,7 @@ async def _groups(db: AsyncSession, actor: User, family: str) -> list[dict[str, 
                 "emoji": space.emoji,
                 "color": space.color,
                 "people": n,
-                "suggested": likely or len(found) == 1,
+                "suggested": likely,
             }
         )
     return out
