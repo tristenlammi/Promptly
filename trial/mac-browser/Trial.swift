@@ -363,13 +363,14 @@ final class Over: NSView {
       let started = await js(tab.view, script, ["rp": rp, "challenge": c["challenge"]!])
       guard started as? Bool == true else { note("\(name): \(what)", false, text(started)); return }
       guard await until(12, { self.main.windows.count > before }), let ask = main.windows.last?.front?.view else {
-        note("\(name): \(what)", false, "no question came: " + text(await js(tab.view, "return window.__r")))
+        let r = text(await js(tab.view, "return window.__r"))
+        note("\(name): \(what)", false, "no question came: " + r)
         return
       }
-      _ = await until(8) { text(await js(ask, "return !!document.getElementById('pin')")) == "1" || text(await js(ask, "return !!document.getElementById('pin')")) == "true" }
+      _ = await until(8) { await js(ask, "return !!document.getElementById('pin')") as? Bool == true }
       await shot(ask, "\(name)-\(what)")
       _ = await js(ask, "for (const id of ['pin', 'pin-again']) { const e = document.getElementById(id); if (e) e.value = '482913'; } document.getElementById('pin-form').requestSubmit();")
-      _ = await until(15) { !(await js(tab.view, "return window.__r") is NSNull) && (await js(tab.view, "return window.__r")) != nil }
+      _ = await until(15) { await js(tab.view, "return !!window.__r") as? Bool == true }
       let r = await js(tab.view, "return window.__r")
       kept[what] = r
       let d = r as? [String: Any]
