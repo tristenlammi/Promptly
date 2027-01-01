@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.80.0] - 2027-01-01
+
 ### Added
 
 - Health: your night as it went. When you were in deep, REM and light sleep and when you were awake, next to what's usual for you, with your heart rate, its variability, breathing and skin temperature while you slept, and arrows to the nights before. Needs the new Promptly for Android.
