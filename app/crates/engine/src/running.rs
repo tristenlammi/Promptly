@@ -133,12 +133,10 @@ async fn listeners() -> Vec<Listener> {
         .map(|(pid, _)| pid.to_string())
         .collect::<Vec<_>>()
         .join(",");
+    let ask = ["-a", "-d", "cwd", "-p", &pids, "-F", "pn"];
     let (all, places) = tokio::join!(
         said("/bin/ps", &["-axww", "-o", "pid=,ppid=,command="]),
-        said(
-            "/usr/sbin/lsof",
-            &["-a", "-d", "cwd", "-p", &pids, "-F", "pn"]
-        )
+        said("/usr/sbin/lsof", &ask)
     );
     let by: HashMap<u32, (u32, &str)> = all
         .lines()
