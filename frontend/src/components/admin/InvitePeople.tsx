@@ -381,7 +381,7 @@ function InviteDialog({
               ))}
             </Picks>
             {inGroups.size > 0 && (
-              <div className="motion-fade-in -mx-4 mt-1">
+              <div className="motion-fade-in -mx-3 mt-1">
                 <ToggleRow title="They can read what was said before" checked={history} onChange={setHistory} />
               </div>
             )}
