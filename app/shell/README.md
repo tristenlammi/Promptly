@@ -254,7 +254,18 @@ the `.dmg` of the run that passed on exactly this code and puts it in `frontend/
 (`Promptly.dmg` and `PromptlyMac.json`), where the Install apps page offers it. It does not update
 itself: people download the next one by hand.
 
-There is no browser side. What the system does in another way there:
+The browser side runs on Apple's own engine (`src-tauri/src/web/mac/`). Its checks are in
+`scripts/mac-browse.mjs`, on macOS 15 and 26. What differs from Windows there:
+
+- **Extensions** (the vault, the ad blocker) need macOS 15.4, the newest ad blocker rules Safari 18.6.
+  They have no bookmarks and history of their own there, so the app answers for both (`extras.rs`).
+- **The ad blocker's rules** are made by the engine, which takes up to a minute the first time. Until
+  Safari 26.4 it gives them only to web views that are there by then; `extend::ruled` does the rest.
+- **What is picked in a page's login menu**, or in its bar for a new login, is finished in the
+  Passwords panel: one click more.
+- **Sites** cannot ask where you are or send notifications, and a shared screen has no sound.
+
+What the system does in another way:
 
 - **Programs** (`pp_proc::take_login_path`): the Dock gives an app next to no `PATH`, so the
   person's shell is asked for theirs at the start, for at most 5 seconds.
