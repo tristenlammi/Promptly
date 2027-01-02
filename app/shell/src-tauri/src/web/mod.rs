@@ -1693,6 +1693,33 @@ pub fn show_tab(app: &AppHandle, id: u32) {
     });
 }
 
+/// The page in front is loaded again, or printed, from the Mac's menus. False when it is not the
+/// browser that is in front.
+#[cfg(target_os = "macos")]
+pub fn from_menu(app: &AppHandle, print: bool) -> bool {
+    let front_most = |s: &Space| {
+        app.get_window(&s.window_name())
+            .is_some_and(|w| w.is_focused().unwrap_or(false))
+    };
+    let private = space::all(app)
+        .into_iter()
+        .find(|s| s.is_private() && front_most(s));
+    let Some(app) = private.or_else(|| {
+        (crate::sizes::in_front(app) == Some(Side::Browser)).then(|| front(app))
+    }) else {
+        return false;
+    };
+    let which = with(&app, |i| i.book.active);
+    if !print {
+        tauri::async_runtime::spawn(async move {
+            let _ = once_more(&app, which).await;
+        });
+    } else if let Some(v) = which.and_then(|id| app.get_webview(&label(id))) {
+        mac::native(&v, |view, _| mac::tab::print(view));
+    }
+    true
+}
+
 /// A link from another program, or the page the app was started with. An empty tab takes it.
 pub fn open_link(app: &AppHandle, url: Url) {
     let url = clean::clean(&url);

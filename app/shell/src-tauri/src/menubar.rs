@@ -126,7 +126,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         view.append(&line()?)?;
     }
     let rest: [&dyn IsMenuItem<Wry>; 7] = [
-        &item(Does::Reload, "Reload Promptly", Some("CmdOrCtrl+R"))?,
+        &item(Does::Reload, "Reload", Some("CmdOrCtrl+R"))?,
         &line()?,
         &item(Does::Size(None), "Actual Size", Some("CmdOrCtrl+0"))?,
         &item(Does::Size(Some(true)), "Zoom In", Some("CmdOrCtrl+="))?,
@@ -193,6 +193,8 @@ pub fn chosen(app: &AppHandle, event: &MenuEvent) {
                 let _ = page.eval(init_script::settings("general"));
             }
         }
+        #[cfg(target_os = "macos")]
+        Does::Print | Does::Reload if crate::web::from_menu(app, does == Does::Print) => {}
         Does::Print => promptly::print(app),
         Does::Reload => promptly::reload(app),
         Does::Size(up) => {

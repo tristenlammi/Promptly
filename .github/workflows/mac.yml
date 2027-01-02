@@ -257,6 +257,60 @@ jobs:
           path: ${{ runner.temp }}/debug-app.tgz
           retention-days: 2
 
+  promptly-pages:
+    name: Promptly's own pages, for the vault's tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci --no-audit --no-fund && npm --prefix frontend run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promptly-pages
+          path: frontend/dist
+          retention-days: 2
+
+  vault:
+    name: Browser, filling (macos-26)
+    needs: [browser-build, promptly-pages]
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: debug-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: promptly-pages
+          path: pages
+      - name: A Promptly server
+        run: app/scripts/mac-promptly.sh "$RUNNER_TEMP/promptly"
+      - name: Use the vault
+        env:
+          PROMPTLY_PAGES: pages
+          PROMPTLY_PERSON: ${{ runner.temp }}/promptly/person.json
+        run: |
+          tar -xzf debug-app.tgz
+          echo "127.0.0.1 one.test two.test" | sudo tee -a /etc/hosts
+          node app/scripts/mac-browse.mjs Promptly.app "$RUNNER_TEMP/seen" filling
+      - name: Keep the pictures and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-filling
+          path: ${{ runner.temp }}/seen
+
   browser:
     name: Browser, ${{ matrix.part }} (${{ matrix.os }})
     needs: browser-build

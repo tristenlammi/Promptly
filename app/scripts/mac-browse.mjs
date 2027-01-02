@@ -9,7 +9,7 @@
 // Needs `127.0.0.1 one.test two.test` in /etc/hosts.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -53,10 +53,35 @@ function site(q, a) {
   const page = pages[path];
   a.writeHead(page ? 200 : 404, { "content-type": "text/html" }).end(page ? page() : html("Nothing", "404"));
 }
+/** The real Promptly (`mac-promptly.sh`): its pages from the folder they were built into, and its
+ *  backend behind them, as nginx has it. */
+const built = process.env.PROMPTLY_PAGES && resolve(process.env.PROMPTLY_PAGES);
+const KINDS = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", svg: "image/svg+xml", png: "image/png", wasm: "application/wasm", woff2: "font/woff2", webmanifest: "application/manifest+json" };
+function real(q, a) {
+  const path = new URL(q.url, "http://x").pathname;
+  if (path.startsWith("/api/")) {
+    const on = http.request({ host: "127.0.0.1", port: 8000, path: q.url, method: q.method, headers: { ...q.headers, "x-real-ip": "127.0.0.1" } }, (r) => (a.writeHead(r.statusCode, r.headers), r.pipe(a)));
+    on.on("error", () => a.writeHead(502).end());
+    return q.pipe(on);
+  }
+  const file = join(built, path);
+  const there = file.startsWith(built) && existsSync(file) && statSync(file).isFile();
+  const page = there ? file : join(built, /^\/passwords(\/|$)/.test(path) ? "passwords.html" : "index.html");
+  a.writeHead(200, { "content-type": KINDS[page.split(".").pop()] ?? "application/octet-stream" }).end(readFileSync(page));
+}
 const home = http.createServer((q, a) => {
+  if (built) return real(q, a);
   if (q.url === "/api/health") return a.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok","service":"promptly-backend"}');
   if (q.url.startsWith("/api/")) return a.writeHead(404, { "content-type": "application/json" }).end("{}");
   a.writeHead(200, { "content-type": "text/html" }).end(html("Stand-in", "<h1>A stand-in for Promptly</h1>"));
+});
+home.on("upgrade", (q, from) => {
+  if (!built) return from.destroy();
+  const to = net.connect(8000, "127.0.0.1", () => {
+    to.write(`${q.method} ${q.url} HTTP/1.1\r\n${Object.entries(q.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n`);
+    from.pipe(to).pipe(from);
+  });
+  for (const s of [from, to]) s.on("error", () => (from.destroy(), to.destroy()));
 });
 await new Promise((ok) => home.listen(HOME, "127.0.0.1", ok));
 const sites = http.createServer(site);
@@ -521,6 +546,149 @@ const parts = {
     });
   },
 
+  /** The vault of a real person, on the real server. */
+  async filling() {
+    const MASTER = "correct horse battery staple 7!";
+    const person = JSON.parse(readFileSync(process.env.PROMPTLY_PERSON, "utf8"));
+    const text = (on) => js(on, "document.body.innerText");
+    const tap = (on, what) => until(`button ${what}`, () => js(on, `(() => { const b = [...document.querySelectorAll("button, [role=button], label, a")].find((b) => !b.disabled && ((b.getAttribute("aria-label") ?? "") === ${JSON.stringify(what)} || b.innerText.trim().startsWith(${JSON.stringify(what)}))); b?.click(); return !!b })()`), 15);
+    const fill = (on, label, value) => until(`box ${label}`, () => js(on, `(() => { const named = (i) => (i.getAttribute("aria-label") ?? "") + " " + [...(i.labels ?? [])].map((l) => l.innerText).join(" ") + " " + i.placeholder; const i = [...document.querySelectorAll("input")].find((i) => named(i).includes(${JSON.stringify(label)})); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event("input", { bubbles: true })); return true })()`), 15);
+    const panel = () => until("Passwords", async () => (await views()).find((v) => v.name.startsWith("web-panel"))?.name);
+    const told = async (m) => {
+      const r = await js(await panel(), `(globalThis.browser ?? chrome).runtime.sendMessage(${JSON.stringify(m)})`);
+      if (!r?.ok) throw new Error(`${m.t}: ${JSON.stringify(r)}`);
+      return r.r;
+    };
+    await check("the person signs in to Promptly", async () => {
+      const v = await until("Promptly's page", async () => (await views()).find((v) => v.url.startsWith(`http://localhost:${HOME}`)), 30);
+      const r = await js(v.name, `fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(${JSON.stringify(person)}) }).then((r) => r.status)`);
+      must(r === 200, `sign in: ${r}`);
+      await js(v.name, "(setTimeout(() => location.reload(), 50), true)");
+      await sleep(4000);
+      return v.name;
+    });
+    await check("a vault is made, in the app", async () => {
+      await web("panel", { text: "vault" });
+      const on = await panel();
+      const first = await until("its first words", async () => /I understand|Connect|vault password/i.test(await text(on)) && text(on), 30);
+      pic("vault-first");
+      console.log("  says:", JSON.stringify(first.slice(0, 400)));
+      await tap(on, "I understand");
+      await tap(on, "Continue");
+      await fill(on, "New vault password", MASTER);
+      await fill(on, "Type it again", MASTER);
+      await tap(on, "Make my vault");
+      const key = await until("the key", () => js(on, `document.querySelector('[data-testid="secret-key"]')?.textContent.trim()`), 40);
+      await tap(on, "Save my recovery sheet");
+      await tap(on, "It's somewhere safe");
+      await fill(on, "Last group", key.slice(key.lastIndexOf("-") + 1));
+      await tap(on, "Done");
+      await tap(on, "Open my vault");
+      await until("open vault", async () => (await state()).unlocked, 30);
+      await sleep(1000);
+      pic("vault-open");
+    });
+    const page = `http://localhost:${SITES}/form`;
+    await check("a login is kept, and counted on its page", async () => {
+      await told({ t: "addLogin", title: "The form", url: page, username: "anna", password: "open-Sesame-9" });
+      await web("panel", { text: null });
+      await go(page);
+      await until("number", async () => (await state()).badge, 20);
+      return (await state()).badge;
+    });
+    await check("it is filled from the panel", async () => {
+      await web("panel", { text: "site" });
+      const on = await panel();
+      await until("the login", async () => (await text(on)).includes("The form"), 20);
+      pic("panel-login");
+      await click(on, 'button[aria-label^="Fill"]');
+      const id = await active();
+      await until("the password", () => js(view(id), "document.querySelector('#pass').value === 'open-Sesame-9' && document.querySelector('#user').value === 'anna'"));
+    });
+    await check("and from the menu at the box, by way of the panel", async () => {
+      await go(`${page}?again`);
+      const id = await active();
+      await click(view(id), "#user");
+      await sleep(700);
+      code(125);
+      await sleep(1500);
+      pic("menu-login");
+      const at = await js(view(id), "(() => { const r = document.querySelector('#user').getBoundingClientRect(); const m = document.documentElement.lastElementChild; return [m.localName, r.x + 80, r.bottom + 24] })()");
+      must(at[0] === "div", `there is no menu: ${at}`);
+      const v = (await views()).find((v) => v.name === view(id));
+      const [x, y] = [0, 1].map((i) => (v.corner[i] + v.at[i]) / v.scale + at[i + 1]);
+      execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), "click", String(x), String(y)]);
+      await until("Passwords over the page", async () => (await state()).panel === "site");
+      const on = await panel();
+      await until("the login", async () => (await text(on)).includes("The form"));
+      await sleep(1200);
+      pic("menu-panel");
+      await click(on, 'button[aria-label^="Fill"]');
+      await until("the password", () => js(view(id), "document.querySelector('#pass').value === 'open-Sesame-9'"));
+    });
+    await check("a new password is offered to be kept", async () => {
+      await go(`${one}/form`);
+      const id = await active();
+      await click(view(id), "#user");
+      type("bert");
+      code(48);
+      type("another-One-55");
+      await click(view(id), "#send");
+      await until("the next page", async () => (await tab(id)).title === "Done");
+      await sleep(2500);
+      pic("save-bar");
+      const shown = await js(view(id), "[...document.documentElement.children].map((e) => e.localName)");
+      await web("panel", { text: "site" });
+      const on = await panel();
+      await until("the question", () => js(on, `document.querySelector('[data-testid="save-offer"]')?.innerText.includes("bert")`));
+      pic("save-panel");
+      await click(on, '[data-testid="save-offer"] .btn-primary');
+      await sleep(1500);
+      await web("panel", { text: null });
+      await go(`${one}/form?later`);
+      await until("its number", async () => (await state()).badge, 20);
+      must(shown.length > 2, `there was no bar on the page: ${shown}`);
+    });
+    await check("a passkey is made and used", async () => {
+      await go(page);
+      const id = await active();
+      await js(view(id), `(addEventListener("click", () => navigator.credentials.create({ publicKey: { rp: { id: "localhost", name: "The form" }, user: { id: new Uint8Array([1, 2, 3]), name: "anna", displayName: "Anna" }, challenge: new Uint8Array(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { residentKey: "required" } } }).then((c) => (window.made = c.id), (e) => (window.made = "no: " + e.name + " " + e.message)), { once: true }), true)`);
+      await click(view(id), "#words");
+      await until("the question", async () => (await state()).panel === "passkey", 12);
+      const on = await panel();
+      const says = await until("its words", async () => (await text(on)).trim());
+      await sleep(1200);
+      pic("passkey");
+      console.log("  says:", JSON.stringify(says.slice(0, 300)));
+      await click(on, "button.primary, button.btn-primary");
+      const made = await until("passkey", () => js(view(id), "window.made"), 20);
+      must(!made.startsWith("no"), made);
+      await js(view(id), `(addEventListener("click", () => navigator.credentials.get({ publicKey: { rpId: "localhost", challenge: new Uint8Array(32) } }).then((c) => (window.used = c.id), (e) => (window.used = "no: " + e.name + " " + e.message)), { once: true }), true)`);
+      await click(view(id), "#words");
+      await until("the question", async () => (await state()).panel === "passkey", 12);
+      await sleep(1800);
+      pic("passkey-use");
+      await click(await panel(), "button.primary, button.btn-primary, button.row");
+      const used = await until("its use", () => js(view(id), "window.used"), 20);
+      must(used === made, used);
+    });
+    await check("the vault locks, and opens with its password", async () => {
+      await web("vault-lock-now");
+      await until("locked", async () => !(await state()).unlocked);
+      await web("panel", { text: "site" });
+      const on = await panel();
+      await fill(on, "Vault password", MASTER);
+      await tap(on, "Unlock");
+      await until("open", async () => (await state()).unlocked, 30);
+    });
+    await check("bookmarks go to the vault", async () => {
+      await go(`${one}/next`);
+      await web("bookmark");
+      await sleep(1000);
+      return JSON.stringify(await web("bookmarks")).slice(0, 300);
+    });
+  },
+
   async shield() {
     await check("the ad blocker starts", () => until("it", async () => {
       const s = await web("shield", { call: { do: "settings" } });
@@ -624,7 +792,7 @@ const parts = {
   },
 };
 
-const todo = wanted.length ? wanted : Object.keys(parts);
+const todo = wanted.length ? wanted : Object.keys(parts).filter((p) => p !== "filling" || built);
 try {
   for (const name of todo) {
     console.log(`--- ${name}`);

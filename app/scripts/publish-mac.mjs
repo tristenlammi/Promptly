@@ -16,8 +16,9 @@ const out = join(root, "frontend/public/downloads");
 const ask = (cmd, ...args) => execFileSync(cmd, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 // This script itself is in app/, as is the README: what has to be the same is what gets built.
-const PARTS = ["app/crates", "app/shell", "app/ui", "app/Cargo.toml", "app/Cargo.lock", ":(exclude,glob)**/*.md"];
-if (ask("git", "status", "--porcelain", "--", ...PARTS)) throw new Error("app/ has changes that aren't committed, so no build is of this code.");
+// The vault's extension is part of the app, and is made of the other two.
+const PARTS = ["app/crates", "app/shell", "app/ui", "app/Cargo.toml", "app/Cargo.lock", "passwords", "frontend/src/passwords", ":(exclude,glob)**/*.md"];
+if (ask("git", "status", "--porcelain", "--", ...PARTS)) throw new Error("The app has changes that aren't committed, so no build is of this code.");
 const same = (commit) => {
   try {
     return ask("git", "diff", "--name-only", commit, "HEAD", "--", ...PARTS) === "";
