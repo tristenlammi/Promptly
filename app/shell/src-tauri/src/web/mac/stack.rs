@@ -37,7 +37,7 @@ thread_local! {
 }
 
 fn how(view: &WKWebView, f: impl FnOnce(&mut How)) {
-    listen();
+    listen(view);
     ALL.with_borrow_mut(|all| {
         if all.len() > 200 {
             all.retain(|_, h| h.own.is_some());
@@ -50,13 +50,13 @@ type Hit = unsafe extern "C-unwind" fn(&NSView, Sel, NSPoint) -> *mut NSView;
 static BEFORE: OnceLock<Hit> = OnceLock::new();
 
 /// Gives the class of our web views a say in whether a click is theirs. Once.
-fn listen() {
+fn listen(view: &WKWebView) {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
-        let Some(class) = AnyClass::get(c"WryWebView") else {
-            tracing::warn!("the app's page takes every click");
-            return;
-        };
+        // It has the library's version in its name. Asked for this way it is that class also when
+        // somebody observes the view, for which the system slips one of its own in between.
+        // SAFETY: every object answers this, with a class that is never given up.
+        let class: &'static AnyClass = unsafe { msg_send![view, class] };
         let name = sel!(hitTest:);
         let Some(had) = class.instance_method(name) else {
             return;
