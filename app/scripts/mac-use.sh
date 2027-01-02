@@ -83,12 +83,12 @@ press p; check "⌘P prints too" 10 sheet; check "and that be given up too" 5 cl
 # the page's own row.
 mouse() { osascript -l JavaScript "$here/mac-mouse.js" "$@"; }
 place() { mac 'get position of window 1'; }
-mouse click 598 51; check "a click in the top row goes to Projects" 5 on_the_page "Your agents"
+mouse click 240 54; check "a click in the top row goes to Projects" 5 on_the_page "Your agents"
 sleep 1; pic projects
 if [ -n "${CLAUDE_IS_THERE:-}" ]; then
   check "which finds a program that only the shell knows" 10 no on_the_page "Claude Code isn't installed"
 fi
-before="$(place)"; mouse drag 300 51 340 111; sleep 1; echo "  the window was at $before, is at $(place)"
+before="$(place)"; mouse drag 600 54 640 114; sleep 1; echo "  the window was at $before, is at $(place)"
 if [ "$(place)" != "$before" ]; then good "the top row moves the window"; else fail "the top row moves the window"; fi
 pic moved
 press ,; sleep 1.5; pic settings
@@ -106,7 +106,7 @@ sleep 1.5; pic two-windows
 press w; check "which closes by itself" 5 has_windows 1
 
 kill "$server"; wait "$server" 2>/dev/null
-menu View "Reload Promptly"; check "a server that is gone is noticed" 15 logged "server could not be reached"
+menu View "Reload"; check "a server that is gone is noticed" 15 logged "server could not be reached"
 sleep 1; pic gone
 mark; serve; check "and found when it is back" 20 says loaded
 pic found

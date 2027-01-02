@@ -285,6 +285,13 @@ const parts = {
       must((await state()).tabs.length === n, "it opened");
       return (await state()).shield?.windows;
     });
+    await check("the app's own buttons around the page take the mouse", async () => {
+      const n = (await state()).tabs.length;
+      await js("main", `([...document.querySelectorAll("button")].find((b) => /^New tab/.test(b.getAttribute("aria-label") ?? b.innerText.trim())).id = "test-new", true)`);
+      await click("main", "#test-new");
+      await until("new tab", async () => (await state()).tabs.length === n + 1);
+      await web("close");
+    });
     await check("⌘T, typing an address and ⌘W", async () => {
       const [had, n] = [await active(), (await state()).tabs.length];
       press("t");
