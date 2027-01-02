@@ -2,7 +2,7 @@
   "bundle": {
     "resources": {
       "../../../passwords/extension/dist/safari-app/": "passwords-extension/",
-      "../shield/": "shield/"
+      "../shield-mac/": "shield/"
     }
   }
 }

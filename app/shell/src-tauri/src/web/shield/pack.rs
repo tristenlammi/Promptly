@@ -10,10 +10,21 @@ use sha2::{Digest, Sha256};
 
 use crate::state::lock;
 
-/// The version, and the checksum its makers gave for the archive. Change both together, and the
-/// archive's name in `installer.conf.json`.
+/// The version, and the checksums its makers gave for its archives: one for Chromium, and one for
+/// Safari's engine, which takes other rules. Change them together, in both folders' README too.
 pub const VERSION: &str = "2026.1223.54";
-const SHA256: &str = "23786d6edc047dbb0705bfa23b1abaea564e0569baa8868599f858c35450ebb5";
+const SHA256: &str = if MAC {
+    "53a276b05d2e1201ba235427c2ebbf4a0b55f6c15e63b390407fe751a00a075f"
+} else {
+    "23786d6edc047dbb0705bfa23b1abaea564e0569baa8868599f858c35450ebb5"
+};
+const MAC: bool = cfg!(target_os = "macos");
+/// The engine's name in the archive's, and where the archive is in the source.
+const FOR: (&str, &str) = if MAC {
+    ("safari", "../shield-mac")
+} else {
+    ("chromium", "../shield")
+};
 
 /// Far more than there is, so that a wrong archive cannot fill the disk.
 const MOST_FILES: usize = 5_000;
@@ -21,7 +32,7 @@ const MOST_BYTES: u64 = 200 * 1024 * 1024;
 
 /// Where the archive is: beside the program, or in the source it was built from.
 pub fn archive() -> Option<PathBuf> {
-    let name = format!("uBOLite_{VERSION}.chromium.zip");
+    let name = format!("uBOLite_{VERSION}.{}.zip", FOR.0);
     let beside = std::env::current_exe().ok().and_then(|e| {
         e.parent().map(|p| {
             p.join(super::super::passwords::BESIDE)
@@ -30,7 +41,7 @@ pub fn archive() -> Option<PathBuf> {
         })
     });
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../shield")
+        .join(FOR.1)
         .join(&name);
     [beside, Some(source)]
         .into_iter()

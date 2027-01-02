@@ -7,6 +7,9 @@ import { getShell, shellError, type PpShieldCall, type PpShieldSettings } from "
 import { openExternal } from "@/lib/openExternal";
 import { Row } from "../ui";
 
+/** Not in the ad blocker for Safari's engine, which a Mac has. */
+const LINKS = "adguard-spyware-url";
+
 /** The rest of what can be hidden, by the ad blocker's names for its lists. */
 const MORE: { id: string; label: string; hint: string }[] = [
   { id: COOKIES, label: "Cookie notices", hint: "The question is hidden, and you say yes to nothing. If a page then seems stuck, turn blocking off for it with the shield in the address bar." },
@@ -16,7 +19,7 @@ const MORE: { id: string; label: string; hint: string }[] = [
   { id: "annoyances-widgets", label: "Chat bubbles", hint: "“Can I help you?” in the corner. Shops' help chats go too." },
   { id: "annoyances-ai", label: "AI boxes in search and sites", hint: "Summaries and assistants you did not ask for." },
   { id: "annoyances-others", label: "Other clutter", hint: "Related stories, app banners, and more that is in the way." },
-  { id: "adguard-spyware-url", label: "Tracking in links", hint: "Takes out the part of an address that tells a site where you came from." },
+  { id: LINKS, label: "Tracking in links", hint: "Takes out the part of an address that tells a site where you came from." },
 ];
 
 /** Lists for sites in one language. English is in the ones that are always on. */
@@ -104,7 +107,7 @@ export function ShieldSettings() {
         <Switch id="shield-all" checked={now.on} disabled={busy} onChange={(on) => void run({ do: "all", on })} />
       </Row>
       <Heading title="Stop these too">They are not ads, so they are left alone until you say so.</Heading>
-      {MORE.map((m) => (
+      {MORE.filter((m) => m.id !== LINKS || getShell()?.platform !== "macos").map((m) => (
         <Row key={m.id} htmlFor={`shield-${m.id}`} label={m.label} hint={m.hint}>
           <Switch id={`shield-${m.id}`} checked={has(m.id)} disabled={off} onChange={(on) => void run({ do: "list", ids: [m.id], on })} />
         </Row>

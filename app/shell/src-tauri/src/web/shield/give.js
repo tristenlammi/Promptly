@@ -12,6 +12,9 @@ async (want) => {
     throw new Error(`no answer to ${m.what}`);
   };
   const dnr = chrome.declarativeNetRequest;
+  // On a Mac the app itself has nothing stopped on a site that is left alone and on a machine at
+  // home, page by page (`left_alone`): WebKit takes many seconds for any rule that is new.
+  const webkit = location.protocol === "webkit-extension:";
   const same = (a, b) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 
   const lists = new Set((await ask({ what: "getDefaultConfig" })).rulesets);
@@ -24,19 +27,17 @@ async (want) => {
   const modes = { none: want.none, basic: want.basic, optimal: ["all-urls"], complete: want.complete };
   if (Object.keys(modes).some((k) => !same(had[k], modes[k]))) {
     await tell({ what: "setFilteringModeDetails", modes });
+    if (webkit) return await ask({ what: "getEnabledRulesets" });
     // It does not wait for the engine to have this one.
     const TRUSTED = 8000000;
     for (let i = 0; i < 40; i++) {
-      // (WebKit gives all of them.)
-      const rule = (await dnr.getDynamicRules({ ruleIds: [TRUSTED] })).find((r) => r.id === TRUSTED);
+      const [rule] = await dnr.getDynamicRules({ ruleIds: [TRUSTED] });
       if (same(rule?.condition.requestDomains ?? [], modes.none)) break;
       await new Promise((r) => setTimeout(r, 50));
     }
   }
 
-  // On a Mac the app itself has nothing stopped there, page by page (`left_alone`): WebKit takes
-  // many seconds for any rule that is new.
-  if (location.protocol === "webkit-extension:") return await ask({ what: "getEnabledRulesets" });
+  if (webkit) return await ask({ what: "getEnabledRulesets" });
 
   // It knows sites by name only, and a home network is mostly addresses: a rule of our own, with a
   // number it leaves alone (its lists are below 5 000 000, its sites 8 000 000 and the one after,

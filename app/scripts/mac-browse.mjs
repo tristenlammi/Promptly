@@ -33,6 +33,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAFklEQVR
 const pages = {
   "/": () => html("Front", `<h1>Front page</h1><a id=next href=/next style="display:inline-block;padding:20px;background:#ddd">Next page</a> <a id=blank target=_blank href=/blank style="display:inline-block;padding:20px;background:#ddd">In a new one</a> <a id=file href=/file style="display:inline-block;padding:20px;background:#ddd">A file</a> <button id=pop style="padding:20px" onclick="window.w=open('/popup','x','width=300,height=200')">A window</button><p>The word apple is here, and apple again, and a third apple.</p><p style="margin-top:2000px">The end</p>`),
   "/next": () => html("Next", "<h1>The next page</h1>"),
+  "/beats": () => html("Beats", "<h1>It goes on</h1><script>setInterval(() => fetch('/beat'), 200)</script>"),
   "/blank": () => html("Blank", "<h1>Opened by a link</h1>"),
   "/popup": () => html("Popup", "<h1>A window of its own</h1><script>if (opener) opener.postMessage('hello from the window', '*')</script>"),
   "/form": () => html("Form", `<form action=/done><input name=user id=user autocomplete=username placeholder=Name><input name=pass type=password id=pass autocomplete=current-password placeholder=Password><textarea id=words></textarea><button id=send>Send</button></form>`),
@@ -42,7 +43,9 @@ const pages = {
   "/media": () => html("Media", `<button id=go style="padding:20px" onclick="play()">Play</button><script>navigator.mediaSession.metadata=new MediaMetadata({title:'A tone',artist:'The test'});navigator.mediaSession.setActionHandler('nexttrack',()=>window.nexted=true);function play(){const r=8000,n=r*40,b=new Uint8Array(44+n),v=new DataView(b.buffer);const s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)b[44+i]=128+60*Math.sin(i/3);window.a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));document.body.append(a);a.play().then(()=>window.plays='yes',e=>window.plays=String(e))}</script>`),
 };
 const posted = [];
+let beats = 0;
 function site(q, a) {
+  if (q.url === "/beat") return beats++, a.writeHead(204).end();
   const path = q.url.split("?")[0];
   if (path === "/icon.png") return a.writeHead(200, { "content-type": "image/png" }).end(PNG);
   if (path === "/file") return a.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="mac-browse.txt"' }).end("from the site");
@@ -253,6 +256,17 @@ const parts = {
       await until("new tab", async () => (await active()) !== had && (await tab(await active())).title === "Blank");
       await web("close");
       await until("old tab", async () => (await active()) === had);
+    });
+    await check("a tab that is closed ends", async () => {
+      const had = await active();
+      await web("new", { text: `${one}/beats` });
+      await until("its page", async () => beats > 2);
+      await web("close");
+      await until("old tab", async () => (await active()) === had);
+      await sleep(2500);
+      const then = beats;
+      await sleep(2000);
+      must(beats === then, `the page goes on: ${then}, then ${beats}`);
     });
     await check("⌘ and a click opens it behind", async () => {
       const had = await active();
@@ -536,7 +550,8 @@ const parts = {
       must(r.includes("/form"), r);
       const h = await until("history", async () => {
         const h = await asks("history.search", { text: "", startTime: 0 });
-        return h.includes("/form") && h;
+        if (!h.includes("/form")) throw new Error(h);
+        return h;
       });
       await web("bookmark");
       return h.slice(0, 300);

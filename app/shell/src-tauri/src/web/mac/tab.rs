@@ -138,9 +138,10 @@ pub trait Follows {
 pub struct Ivars {
     does: Box<dyn Follows>,
     view: Weak<WKWebView>,
-    /// wry's own, which these stand in front of.
-    nav: Option<Retained<ProtocolObject<dyn WKNavigationDelegate>>>,
-    ui: Option<Retained<ProtocolObject<dyn WKUIDelegate>>>,
+    /// wry's own, which these stand in front of. It keeps them for as long as it keeps the web
+    /// view, and the first keeps the web view: kept here as well, no closed page would ever end.
+    nav: Weak<ProtocolObject<dyn WKNavigationDelegate>>,
+    ui: Weak<ProtocolObject<dyn WKUIDelegate>>,
     /// The last loads, the newest last. Held, or another could have its address later.
     loads: RefCell<Vec<(Retained<WKNavigation>, u64)>>,
     next: Cell<u64>,
@@ -205,9 +206,9 @@ define_class!(
                 let http = what.downcast_ref::<NSHTTPURLResponse>().map(|r| r.statusCode() as i32);
                 self.ivars().http.set((http.unwrap_or(0), what.expectedContentLength() == 0));
             }
-            match &self.ivars().nav {
+            match self.ivars().nav.load() {
                 Some(nav) => {
-                    let _: () = msg_send![&**nav, webView: view, decidePolicyForNavigationResponse: response, decisionHandler: answer];
+                    let _: () = msg_send![&*nav, webView: view, decidePolicyForNavigationResponse: response, decisionHandler: answer];
                 }
                 None => answer.call((WKNavigationResponsePolicy::Cancel,)),
             }
@@ -233,8 +234,8 @@ define_class!(
             at.under_way.set(false);
             at.asks.over();
             at.does.comes(self.number(load), address(view));
-            if let Some(nav) = &at.nav {
-                let _: () = msg_send![&**nav, webView: view, didCommitNavigation: load];
+            if let Some(nav) = at.nav.load() {
+                let _: () = msg_send![&*nav, webView: view, didCommitNavigation: load];
             }
             at.does.changed(view, false);
         }
@@ -242,8 +243,8 @@ define_class!(
         #[unsafe(method(webView:didFinishNavigation:))]
         unsafe fn finished(&self, view: &WKWebView, load: Option<&WKNavigation>) {
             let at = self.ivars();
-            if let Some(nav) = &at.nav {
-                let _: () = msg_send![&**nav, webView: view, didFinishNavigation: load];
+            if let Some(nav) = at.nav.load() {
+                let _: () = msg_send![&*nav, webView: view, didFinishNavigation: load];
             }
             let (http, empty) = at.http.get();
             at.does.ends(self.number(load), http, empty);
@@ -267,15 +268,15 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         unsafe fn saves_link(&self, view: &WKWebView, action: &WKNavigationAction, download: &WKDownload) {
-            if let Some(nav) = &self.ivars().nav {
-                let _: () = msg_send![&**nav, webView: view, navigationAction: action, didBecomeDownload: download];
+            if let Some(nav) = self.ivars().nav.load() {
+                let _: () = msg_send![&*nav, webView: view, navigationAction: action, didBecomeDownload: download];
             }
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
         unsafe fn saves_page(&self, view: &WKWebView, response: &WKNavigationResponse, download: &WKDownload) {
-            if let Some(nav) = &self.ivars().nav {
-                let _: () = msg_send![&**nav, webView: view, navigationResponse: response, didBecomeDownload: download];
+            if let Some(nav) = self.ivars().nav.load() {
+                let _: () = msg_send![&*nav, webView: view, navigationResponse: response, didBecomeDownload: download];
             }
         }
 
@@ -301,10 +302,10 @@ define_class!(
         ) -> Option<Retained<WKWebView>> {
             let way = way_of(action);
             // Where there is no address there is nobody to ask whether it may be there.
-            let ui = self.ivars().ui.as_ref().filter(|_| !way.to.is_empty());
+            let ui = self.ivars().ui.load().filter(|_| !way.to.is_empty());
             ui.and_then(|ui| -> Option<Retained<WKWebView>> {
                 self.ivars().does.window_asked(&way.to, &way);
-                msg_send![&**ui, webView: view, createWebViewWithConfiguration: how, forNavigationAction: action, windowFeatures: features]
+                msg_send![&*ui, webView: view, createWebViewWithConfiguration: how, forNavigationAction: action, windowFeatures: features]
             })
         }
 
@@ -383,9 +384,9 @@ define_class!(
             frame: &WKFrameInfo,
             done: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
-            match &self.ivars().ui {
+            match self.ivars().ui.load() {
                 Some(ui) if self.ivars().does.may_speak() => {
-                    let _: () = msg_send![&**ui, webView: view, runOpenPanelWithParameters: how, initiatedByFrame: frame, completionHandler: done];
+                    let _: () = msg_send![&*ui, webView: view, runOpenPanelWithParameters: how, initiatedByFrame: frame, completionHandler: done];
                 }
                 _ => done.call((std::ptr::null_mut(),)),
             }
@@ -508,15 +509,20 @@ impl Anchor {
     }
 }
 
+fn kept<T: objc2::Message>(had: Option<Retained<T>>) -> Weak<T> {
+    had.as_ref().map(Weak::from_retained).unwrap_or_default()
+}
+
 /// Follows a web view from now on, as long as it is there.
 pub fn follow(view: &WKWebView, here: MainThreadMarker, does: impl Follows + 'static) {
+    super::tools::keeps_clicks(view);
     // SAFETY: on the main thread. The anchor, which the web view keeps, keeps the delegate.
     unsafe {
         let new = Delegate::alloc(here).set_ivars(Ivars {
             does: Box::new(does),
             view: Weak::from_retained(&Retained::from(view)),
-            nav: view.navigationDelegate(),
-            ui: view.UIDelegate(),
+            nav: kept(view.navigationDelegate()),
+            ui: kept(view.UIDelegate()),
             loads: RefCell::default(),
             next: Cell::new(1),
             under_way: Cell::new(view.isLoading()),
@@ -605,14 +611,14 @@ impl Delegate {
         view: &WKWebView,
         action: &WKNavigationAction,
     ) -> WKNavigationActionPolicy {
-        let Some(nav) = &self.ivars().nav else {
+        let Some(nav) = self.ivars().nav.load() else {
             return WKNavigationActionPolicy::Cancel;
         };
         // It answers at once.
         let said = Rc::new(Cell::new(WKNavigationActionPolicy::Cancel));
         let to = said.clone();
         let answer = RcBlock::new(move |p: WKNavigationActionPolicy| to.set(p));
-        let _: () = msg_send![&**nav, webView: view, decidePolicyForNavigationAction: action, decisionHandler: &*answer];
+        let _: () = msg_send![&*nav, webView: view, decidePolicyForNavigationAction: action, decisionHandler: &*answer];
         said.get()
     }
 

@@ -8,10 +8,12 @@ use std::collections::HashMap;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
-use objc2_foundation::{NSArray, NSData, NSError, NSObject, NSObjectProtocol, NSSet, NSString};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
+use objc2_foundation::{
+    NSArray, NSData, NSDictionary, NSError, NSObject, NSObjectProtocol, NSSet, NSString,
+};
 use objc2_web_kit::{
-    WKBackForwardListItem, WKContentWorld, WKScriptMessage, WKScriptMessageHandler,
+    WKBackForwardListItem, WKContentWorld, WKFrameInfo, WKScriptMessage, WKScriptMessageHandler,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
     WKWebsiteDataRecord, WKWebsiteDataStore,
 };
@@ -19,7 +21,7 @@ use serde_json::{json, Value};
 use tauri::Webview;
 
 use super::super::Space;
-use super::{asked, text, Answer};
+use super::{asked, can, text, Answer};
 use crate::mac::picture;
 
 pub async fn run(
@@ -133,17 +135,12 @@ pub(super) unsafe fn evaluate(view: &WKWebView, here: MainThreadMarker, p: &Valu
         return answer.is(None);
     };
     let world = world(p["contextId"].as_str(), here);
+    let clicked = p["userGesture"] == json!(true);
     if p["returnByValue"] != json!(true) {
         let done = RcBlock::new(move |_: *mut AnyObject, _: *mut NSError| {
             answer.is(Some(json!({ "result": {} })));
         });
-        view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
-            &text(script),
-            None,
-            &world,
-            Some(&done),
-        );
-        return;
+        return tell(view, script, false, clicked, &world, Some(&done));
     }
     let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
         // SAFETY: the web view's, for the length of this call, or null.
@@ -161,13 +158,56 @@ pub(super) unsafe fn evaluate(view: &WKWebView, here: MainThreadMarker, p: &Valu
             None => json!({}),
         }})));
     });
-    view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
-        &text(&body(script)),
-        None,
-        None,
-        &world,
-        Some(&done),
+    tell(view, &body(script), true, clicked, &world, Some(&done));
+}
+
+type Done = block2::DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>;
+
+/// Runs a script. `body`: it is that of a function, which may wait. `clicked`: as if the person
+/// had just clicked on the page.
+///
+/// WebKit's documented ways always say that they had, and take that back when the script is done,
+/// with a click of their own that came in between: then the whole screen, a copy or a new window
+/// they clicked for does not come. So it is told not to, in ways of its own.
+unsafe fn tell(
+    view: &WKWebView,
+    script: &str,
+    body: bool,
+    clicked: bool,
+    world: &WKContentWorld,
+    done: Option<&Done>,
+) {
+    let script = text(script);
+    let (no_text, no_args, no_frame) = (
+        None::<&NSString>,
+        None::<&NSDictionary>,
+        None::<&WKFrameInfo>,
     );
+    let own = sel!(_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:completionHandler:);
+    if can(view, own) {
+        let _: () = msg_send![view, _evaluateJavaScript: &*script, asAsyncFunction: body, withSourceURL: no_text, withArguments: no_args, forceUserGesture: clicked, inFrame: no_frame, inWorld: world, completionHandler: done];
+        return;
+    }
+    let _: () = match body {
+        true => {
+            msg_send![view, callAsyncJavaScript: &*script, arguments: no_args, inFrame: no_frame, inContentWorld: world, completionHandler: done]
+        }
+        false => {
+            msg_send![view, evaluateJavaScript: &*script, inFrame: no_frame, inContentWorld: world, completionHandler: done]
+        }
+    };
+}
+
+/// The same for the scripts that Tauri runs in it.
+pub fn keeps_clicks(view: &WKWebView) {
+    if can(
+        view,
+        sel!(_setDontResetTransientActivationAfterRunJavaScript:),
+    ) {
+        // SAFETY: on the main thread, where web views live.
+        let _: () =
+            unsafe { msg_send![view, _setDontResetTransientActivationAfterRunJavaScript: true] };
+    }
 }
 
 /// What a script threw. `None`: it did not run at all, as the page is gone.
@@ -330,14 +370,7 @@ pub fn hear(
     );
     add_script(view, here, world_name, &script, all);
     // For a page that is there already.
-    unsafe {
-        view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
-            &text(&script),
-            None,
-            &world,
-            None,
-        );
-    }
+    unsafe { tell(view, &script, false, false, &world, None) };
 }
 
 /// Runs a script in every page from now on, before anything of the page's own.
