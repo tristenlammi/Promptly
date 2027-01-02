@@ -216,7 +216,12 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let roots = Roots::under(t.path());
         assert!(find(&roots).is_empty());
-        let chrome = roots.local.join("Google/Chrome/User Data");
+        // Where this system's have them.
+        let of = |id: &str| {
+            let (_, _, path) = CHROMIUM.iter().find(|c| c.0 == id).unwrap();
+            roots.local.join(path.join("/"))
+        };
+        let chrome = of("chrome");
         for p in ["Default", "Profile 2", "Profile 10"] {
             std::fs::create_dir_all(chrome.join(p)).unwrap();
         }
@@ -225,10 +230,10 @@ mod tests {
             "Profile 3":{"name":"Gone"},"..\\..\\Elsewhere":{"name":"No"}}}}"#;
         std::fs::write(chrome.join("Local State"), state).unwrap();
         // Its names are damaged, and it has the one profile.
-        let edge = roots.local.join("Microsoft/Edge/User Data");
+        let edge = of("edge");
         std::fs::create_dir_all(edge.join("Default")).unwrap();
         std::fs::write(edge.join("Local State"), "{oh").unwrap();
-        let fire = roots.roaming.join("Mozilla/Firefox");
+        let fire = roots.roaming.join(FIREFOX.join("/"));
         std::fs::create_dir_all(fire.join("Profiles/a.default-release")).unwrap();
         std::fs::create_dir_all(fire.join("Profiles/b.default")).unwrap();
         std::fs::write(fire.join("Profiles/a.default-release/places.sqlite"), "").unwrap();

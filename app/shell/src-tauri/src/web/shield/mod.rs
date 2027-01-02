@@ -588,14 +588,15 @@ mod tests {
 
     #[test]
     fn a_stopped_page_keeps_its_own_address() {
-        let own = "chrome-extension://abcd/strictblock.html#https://example.org/a#b";
-        assert_eq!(plain(own.into()), "https://example.org/a#b");
+        let own = |rest: &str| format!("{}://abcd/{rest}", view::EXTENSION);
+        let stopped = own("strictblock.html#https://example.org/a#b");
+        assert_eq!(plain(stopped), "https://example.org/a#b");
         for other in [
-            "https://example.org/strictblock.html#http://example.net/",
-            "chrome-extension://abcd/vault.html#/settings",
-            "chrome-extension://abcd/strictblock.html#javascript:1",
+            "https://example.org/strictblock.html#http://example.net/".to_owned(),
+            own("vault.html#/settings"),
+            own("strictblock.html#javascript:1"),
         ] {
-            assert_eq!(plain(other.into()), other);
+            assert_eq!(plain(other.clone()), other);
         }
     }
 
