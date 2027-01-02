@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Spinner, Toaster, TooltipProvider } from "@/components/ui";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/keys/chords";
 import { InHand } from "../InHand";
 import { useBrowserKeys } from "../keys";
 import { Stage } from "../Stage";
@@ -26,7 +27,7 @@ export function PrivateWindow() {
     <TooltipProvider>
       <ErrorBoundary what="The private window">
         <div className="private flex h-full flex-col">
-          <header className="strip row" style={{ height: 46 }} data-handle {...handle}>
+          <header className={cn("strip row", isMac && "mac")} style={{ height: 46 }} data-handle {...handle}>
             <span className="badge" data-handle title="Nothing you do here is kept when you close this window">
               <EyeOff className="i" />
               Private

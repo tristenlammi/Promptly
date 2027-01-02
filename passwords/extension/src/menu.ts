@@ -151,7 +151,7 @@ async function renderHandoff() {
     root.appendChild(plain("Open Promptly Passwords", "", undefined, "Open Promptly Passwords"));
     return;
   }
-  note("Firefox can't confirm this menu is really showing, so filling finishes in the toolbar panel.");
+  note(APP_BUILD ? "It opens in Passwords, where you fill it in with one click." : "Firefox can't confirm this menu is really showing, so filling finishes in the toolbar panel.");
 }
 
 /** A card or address picked where the press was judged (Chromium): the panel opens with

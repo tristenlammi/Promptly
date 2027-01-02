@@ -177,7 +177,7 @@ enum Key {
     Next,
 }
 
-/// What a page lets be done by itself with a media key (`mac/page.js`). Says whether there is a
+/// What a page lets be done by itself with a media key (`mac/keys.js`). Says whether there is a
 /// next one; `None`: it has no such thing.
 #[cfg(target_os = "macos")]
 async fn keys(app: &Space, id: u32, _: Vec<String>, press: Option<Key>) -> Option<bool> {

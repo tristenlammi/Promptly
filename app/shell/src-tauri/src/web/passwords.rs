@@ -316,6 +316,9 @@ pub async fn details(
 
 /// The bookmarks bar, as the browser's profile has it (the extension keeps it as the vault's).
 pub async fn bookmarks(app: &Space) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "macos")]
+    return super::mac::marks::run(app, "getTree", &[]).map(|mut t| t[0]["children"].take());
+    #[cfg(windows)]
     in_extension(
         app,
         "chrome.bookmarks.getTree().then(([t]) => { const slim = (n) => ({ id: n.id, title: n.title, url: n.url, children: n.children && n.children.map(slim) }); return t.children.map(slim); })",
@@ -335,6 +338,13 @@ pub async fn bookmark(app: &Space) -> Result<serde_json::Value, String> {
     let Some(page) = page else {
         return Ok(serde_json::Value::Null);
     };
+    #[cfg(target_os = "macos")]
+    return super::mac::marks::turn(
+        app,
+        page["url"].as_str().unwrap_or_default(),
+        page["title"].as_str().unwrap_or_default(),
+    );
+    #[cfg(windows)]
     in_extension(
         app,
         &format!(
@@ -346,6 +356,7 @@ pub async fn bookmark(app: &Space) -> Result<serde_json::Value, String> {
 
 /// Moves, adds, renames and removes bookmarks. Places are counted as the browser does: before
 /// anything is moved.
+#[cfg(windows)]
 const EDIT: &str = r#"(async (a) => {
   const B = chrome.bookmarks;
   const at = { parentId: a.parent, ...(a.at == null ? {} : { index: a.at }) };
@@ -378,5 +389,8 @@ pub async fn edit_marks(
             return Err("Only a web address can be a bookmark.".into());
         }
     }
+    #[cfg(target_os = "macos")]
+    return super::mac::marks::edit(app, what);
+    #[cfg(windows)]
     in_extension(app, &format!("{EDIT}({what})")).await
 }

@@ -4,6 +4,7 @@ import { DropdownMenu } from "@/components/ui";
 import { openAppSettings } from "@/features/promptly/store";
 import { cn } from "@/lib/cn";
 import type { PpWebProfile, PpWebState } from "@/lib/shell";
+import { keyText } from "@/lib/keys/chords";
 import { useChatStore } from "./chat/chats";
 import { loadMarks, useWebStore, web } from "./store";
 
@@ -43,7 +44,7 @@ export function ProfileButton({ state, rail }: { state: PpWebState; rail: boolea
       side="top"
       align="start"
       trigger={
-        <button type="button" className={cn("who", rail && "small")} title={`Profile: ${here.name} (Ctrl+Shift+M)${came ? `. ${profile.list[0]?.name}: ${news}` : ""}`} aria-label={`Profile: ${here.name}. Change it${came ? `. ${profile.list[0]?.name} has ${news}` : ""}`}>
+        <button type="button" className={cn("who", rail && "small")} title={`Profile: ${here.name} (${keyText("mod+shift+m")})${came ? `. ${profile.list[0]?.name}: ${news}` : ""}`} aria-label={`Profile: ${here.name}. Change it${came ? `. ${profile.list[0]?.name} has ${news}` : ""}`}>
           <span className="tile">
             <ProfileTile of={here} />
             {came ? <i className="dot" /> : null}

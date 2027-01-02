@@ -176,7 +176,7 @@ export async function handleBrowserSync(m: SyncRequest): Promise<unknown> {
     return {
       settings: await settings(),
       granted: { tabs: await hasPermission("tabs"), history: await hasPermission("history"), notifications: await hasPermission("notifications"), readingList: await hasPermission("readingList") },
-      hasReadingListApi: __ENGINE__ !== "firefox",
+      hasReadingListApi: __ENGINE__ === "chrome",
       engine: __ENGINE__,
       status,
       unlocked: !!c,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Dialog, Spinner, toast } from "@/components/ui";
 import { getShell, shellError, type PpElsewhere } from "@/lib/shell";
 import { openAppSettings } from "@/features/promptly/store";
+import { held } from "@/lib/keys/chords";
 import { DeviceIcon, useSync } from "./devices";
 import { Fav } from "./Fav";
 import { hostOf, web } from "./store";
@@ -78,7 +79,7 @@ function Lists() {
                   type="button"
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hover focus-ring"
                   title={t.url}
-                  onClick={(e) => open(t.url, e.ctrlKey)}
+                  onClick={(e) => open(t.url, held(e))}
                   onAuxClick={(e) => e.button === 1 && open(t.url, true)}
                 >
                   <Fav url={t.url} />

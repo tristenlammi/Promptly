@@ -32,7 +32,7 @@ import { type Base, bookmarkHash, bookmarksHtml, reconcile, syncableUrl, validIt
 import { LiveChannel } from "../../../frontend/src/passwords/core/live";
 import { handlePasskey, offerRows, useOffer } from "./passkeys";
 import { packPublicKey } from "./rules-key";
-import { APP_BUILD, type Candidate, type CardAsk, type ContentRequest, ext, type FillOutcome, type Lesson, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
+import { HANDS_OFF, HELLO, APP_BUILD, type Candidate, type CardAsk, type ContentRequest, ext, type FillOutcome, type Lesson, type LockChoice, type LockWhen, type MenuRequest, type PageReport, type PageRequest, type SaveRequest, type StateOut, type ToContent } from "./rpc";
 
 declare const __ENGINE__: string;
 
@@ -2016,7 +2016,7 @@ async function unlockWithHello(c: VaultClient): Promise<boolean> {
     if (e instanceof WrongPasswordError) {
       await nativeHello().disable().catch(() => undefined);
       await store.setMeta("hello_enabled", false);
-      throw new Error("Your vault password has changed since. Type it once, and then turn Windows Hello on again.");
+      throw new Error(`Your vault password has changed since. Type it once, and then turn ${HELLO} on again.`);
     }
     throw e;
   }
@@ -2452,7 +2452,7 @@ function startHandoff(tabId: number, m: { token: string; itemId?: string }): Pro
       return { itemId: item.id, host: hostOf(top) ?? "", at: Date.now(), siteless: true };
     }
     // A login is handed to the panel on Firefox only (D78); elsewhere the menu fills it.
-    if (__ENGINE__ !== "firefox") return null;
+    if (!HANDS_OFF) return null;
     // Only a login the menu could have shown for that frame.
     const known = typeof m.itemId === "string" && !!client?.unlocked && (await orderedCandidates(tabId, owner.url)).some((c) => c.id === m.itemId);
     return { itemId: known ? m.itemId! : null, host: hostOf(owner.url) ?? "", at: Date.now() };
@@ -2515,7 +2515,7 @@ async function handleMenu(m: MenuRequest, sender: chrome.runtime.MessageSender):
   // no inline menu at all. The menu says so, and this holds whatever it says. On Firefox
   // the menu may list logins and open the panel, and nothing else (D78).
   if (await fillsOnClickOnly()) return { ok: false, reason: "popup", locked: false, candidates: [] };
-  if (__ENGINE__ === "firefox" && m.t !== "menuList" && m.t !== "menuOpenPopup") return { ok: false, reason: "popup", locked: false, candidates: [] };
+  if (HANDS_OFF && m.t !== "menuList" && m.t !== "menuOpenPopup") return { ok: false, reason: "popup", locked: false, candidates: [] };
   const owner = await tokenOwner(tabId, "ownsMenu", m.token);
   if (!owner) return { ok: false, reason: "popup", locked: false, candidates: [] };
   const hostFrame = owner.frameId;
@@ -2540,12 +2540,12 @@ async function handleMenu(m: MenuRequest, sender: chrome.runtime.MessageSender):
       // Cards and addresses for a box of theirs: a title and a card's last four digits, in
       // a frame the page can't read. Picking one opens the panel, which asks (D137).
       const cards = sitelessRows(kinds);
-      if (relayed) return { locked: false, candidates: [], kinds, cards, relayed: true, handoff: __ENGINE__ === "firefox" };
+      if (relayed) return { locked: false, candidates: [], kinds, cards, relayed: true, handoff: HANDS_OFF };
       const list = await orderedCandidates(tabId, url);
       // Titles and usernames only, in a frame the page can't read. Picking one opens the panel.
-      if (__ENGINE__ === "firefox") return { locked: false, candidates: list, handoff: true, kinds, cards };
+      if (HANDS_OFF) return { locked: false, candidates: list, handoff: true, kinds, cards };
       // Firefox's menu doesn't act on a click, so its passkeys are in the toolbar panel.
-      const passkeys = __ENGINE__ === "firefox" ? [] : await offerRows(tabId, client, hostFrame);
+      const passkeys = HANDS_OFF ? [] : await offerRows(tabId, client, hostFrame);
       return { locked: false, ...pageRows(list, url), kinds, cards, url, passkeys, ...(await mailRows(kinds, url)) };
     }
     case "menuPick": {
@@ -2625,7 +2625,7 @@ async function handleSave(m: SaveRequest, sender: chrome.runtime.MessageSender):
   // Firefox: Save opens the toolbar panel, which asks the same question (D78). The
   // panel's marked careful before anything waits or the token's checked, like the menu's,
   // so it's careful whoever asked.
-  if (m.t === "saveOpenPopup") return __ENGINE__ === "firefox" && sender.tab?.id !== undefined ? openPanelFromPage() : null;
+  if (m.t === "saveOpenPopup") return HANDS_OFF && sender.tab?.id !== undefined ? openPanelFromPage() : null;
   await boot();
   const tabId = sender.tab?.id;
   if (tabId === undefined) return null;
@@ -2645,7 +2645,7 @@ async function handleSave(m: SaveRequest, sender: chrome.runtime.MessageSender):
     return { kind: p.offer.kind, username: p.offer.username ?? "", host: p.offer.host };
   }
   // Firefox can't judge a press on the bar (press.ts): saving goes through the popup there.
-  if (__ENGINE__ === "firefox" && m.answer !== "dismiss") return null;
+  if (HANDS_OFF && m.answer !== "dismiss") return null;
   await answerSave(tabId, m.answer);
   return null;
 }

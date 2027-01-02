@@ -18,10 +18,10 @@ use objc2_foundation::{
 use objc2_web_kit::{
     WKWebExtension, WKWebExtensionContext, WKWebExtensionContextPermissionStatus,
     WKWebExtensionController, WKWebExtensionControllerConfiguration,
-    WKWebExtensionControllerDelegate, WKWebExtensionMatchPattern, WKWebExtensionMessagePort,
-    WKWebExtensionPermission, WKWebExtensionTab, WKWebExtensionTabChangedProperties,
-    WKWebExtensionTabConfiguration, WKWebExtensionWindow, WKWebExtensionWindowConfiguration,
-    WKWebExtensionWindowType, WKWebView, WKWebsiteDataStore,
+    WKWebExtensionControllerDelegate, WKWebExtensionMatchPattern, WKWebExtensionPermission,
+    WKWebExtensionTab, WKWebExtensionTabChangedProperties, WKWebExtensionTabConfiguration,
+    WKWebExtensionWindow, WKWebExtensionWindowConfiguration, WKWebExtensionWindowType, WKWebView,
+    WKWebsiteDataStore,
 };
 use tauri::webview::WebviewBuilder;
 use tauri::Webview;
@@ -269,8 +269,6 @@ impl Window {
 pub struct HostIvars {
     /// `None`: of a web view outside of the person's tabs, which has no tabs to tell of.
     window: Option<Retained<Window>>,
-    /// The ways open from an extension to the app.
-    ports: RefCell<Vec<Retained<WKWebExtensionMessagePort>>>,
 }
 
 define_class!(
@@ -422,24 +420,6 @@ define_class!(
                 });
             });
         }
-
-        #[unsafe(method(webExtensionController:connectUsingMessagePort:forExtensionContext:completionHandler:))]
-        unsafe fn connects(
-            &self,
-            _: &WKWebExtensionController,
-            port: &WKWebExtensionMessagePort,
-            from: &WKWebExtensionContext,
-            done: &DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            if self.ivars().window.is_none() || !is_vault(from) {
-                return done.call((Retained::as_ptr(&no("Nobody is there.")).cast_mut(),));
-            }
-            self.ivars()
-                .ports
-                .borrow_mut()
-                .push(objc2::Message::retain(port));
-            done.call((std::ptr::null_mut(),));
-        }
     }
 );
 
@@ -520,7 +500,6 @@ pub fn begin(
         });
         let host = Host::alloc(here).set_ivars(HostIvars {
             window: window.clone(),
-            ports: RefCell::default(),
         });
         let host: Retained<Host> = msg_send![super(host), init];
         controller.setDelegate(Some(ProtocolObject::from_ref(&*host)));
@@ -625,27 +604,6 @@ pub fn changed(app: &Space, here: MainThreadMarker, id: u32) {
         x.controller
             .didChangeTabProperties_forTab(what, ProtocolObject::from_ref(&*tab))
     };
-}
-
-/// Tells the Passwords extension something, by the way it opened.
-pub fn say(app: &Space, what: String) {
-    let at = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let Some(here) = MainThreadMarker::new() else {
-            return;
-        };
-        let Some(place) = made(&at, here) else { return };
-        let Some(x) = &place.extensions else { return };
-        let what = text(&what);
-        let mut ports = x.host.ivars().ports.borrow_mut();
-        // SAFETY: on the main thread; what is sent is text.
-        unsafe {
-            ports.retain(|p| !p.isDisconnected());
-            for p in ports.iter() {
-                p.sendMessage_completionHandler(Some(what.as_ref()), None);
-            }
-        }
-    });
 }
 
 // ---- one extension ----------------------------------------------------------------------------------

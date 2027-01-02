@@ -105,6 +105,9 @@ enum Told {
     Step(u32, Step),
     Add(Vec<Seen>),
     Ask(Ask, oneshot::Sender<Result<Value, String>>),
+    /// The extension asks for what is new.
+    #[cfg(target_os = "macos")]
+    Since(i64, oneshot::Sender<Vec<store::Line>>),
     /// The app closes.
     End(oneshot::Sender<bool>),
     /// The profile is being deleted: its files are let go of, and nothing more is written.
@@ -426,6 +429,14 @@ async fn ask(app: &Space, what: Ask) -> Result<Value, String> {
         .map_err(|_| "The history could not be read.".to_owned())?
 }
 
+/// The last visits, back to a moment, the newest first.
+#[cfg(target_os = "macos")]
+pub async fn since(app: &Space, from: i64) -> Vec<store::Line> {
+    let (tx, rx) = oneshot::channel();
+    tell(app, Told::Since(from, tx));
+    rx.await.unwrap_or_default()
+}
+
 pub async fn run(app: &Space, call: &Value) -> Result<Value, String> {
     let what: Ask =
         serde_json::from_value(call.clone()).map_err(|_| "There is no such thing to do.")?;
@@ -494,6 +505,8 @@ struct Shelf {
     tidied: Option<Instant>,
 }
 
+#[cfg(target_os = "macos")]
+const LOOKED_AT: usize = 30_000;
 const CANNOT: &str = "The history could not be read.";
 
 fn cannot(e: rusqlite::Error) -> String {
@@ -586,6 +599,16 @@ impl Shelf {
                 let answer = self.answer(what);
                 let _ = tx.send(answer);
             }
+            #[cfg(target_os = "macos")]
+            Told::Since(from, tx) => {
+                self.write();
+                let all = self
+                    .store()
+                    .and_then(|s| s.list("", None, LOOKED_AT).map_err(cannot));
+                let new = |l: &store::Line| l.at >= from;
+                let all = all.unwrap_or_default().into_iter().take_while(new);
+                let _ = tx.send(all.collect());
+            }
             Told::End(tx) => {
                 let mut out = Vec::new();
                 self.follow.end(now(), &mut out);
@@ -637,6 +660,8 @@ impl Shelf {
         if let Err(e) = self.write_these(notes) {
             tracing::warn!("some history could not be kept: {e}");
         }
+        #[cfg(target_os = "macos")]
+        super::mac::extras::history_is(&self.app, "onVisited", json!({}));
     }
 
     fn write_these(&mut self, notes: Vec<Note>) -> Result<(), String> {

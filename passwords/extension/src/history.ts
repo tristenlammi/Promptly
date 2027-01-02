@@ -35,7 +35,9 @@ export function historyChanged(): void {
 }
 
 const onVisited = () => historyChanged();
-const onRemoved = (r: { allHistory: boolean; urls?: string[] }) => void removedInBrowser(r);
+/** `since`, `before` and `sites` (with the addresses that stay): the desktop app on a Mac, where the history is the app's own. */
+type Removed = { allHistory: boolean; urls?: string[]; since?: number; before?: number; sites?: Record<string, string[]> };
+const onRemoved = (r: Removed) => void removedInBrowser(r);
 let listening = false;
 
 export function listenToHistory(on: boolean): void {
@@ -96,16 +98,32 @@ export async function historyPass(c: Client, s: SyncSettings): Promise<void> {
   dirty = false;
 }
 
+/** Which visits went, or null when that's none. */
+export function wentWith(r: Removed): ((v: { url: string; at: number }) => boolean) | null {
+  if (r.since !== undefined) return (v) => v.at >= r.since!;
+  if (r.before !== undefined) return (v) => v.at < r.before!;
+  if (r.sites) {
+    const plain = (url: string) => url.replace(/#.*$/, "");
+    const stay = new Map(Object.entries(r.sites).map(([site, urls]) => [site, new Set(urls.map(plain))]));
+    return ({ url }) => {
+      const here = URL.canParse(url) ? stay.get(new URL(url).host.replace(/^www\./, "")) : undefined;
+      return !!here && !here.has(plain(url));
+    };
+  }
+  const urls = new Set(r.urls);
+  return urls.size ? (v) => urls.has(v.url) : null;
+}
+
 /** Cleared in the browser: gone from what this browser synced too. */
-async function removedInBrowser(r: { allHistory: boolean; urls?: string[] }): Promise<void> {
+async function removedInBrowser(r: Removed): Promise<void> {
   const c = await syncClient();
   if (!c || !(await settings()).history) return;
   if (r.allHistory) return forgetOwnHistory(c);
   const me = await ownDeviceId();
-  if (!me || !r.urls?.length) return;
-  const gone = new Set(r.urls);
+  const gone = wentWith(r);
+  if (!me || !gone) return;
   for (const [day, visits] of await ownBuckets(c, me)) {
-    const kept = visits.filter((v) => !gone.has(v.url));
+    const kept = visits.filter((v) => !gone(v));
     if (kept.length !== visits.length) await c.sync.putHistory(me, day, kept);
   }
 }

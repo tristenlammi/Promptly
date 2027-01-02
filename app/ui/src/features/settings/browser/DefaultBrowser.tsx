@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, toast } from "@/components/ui";
 import { getShell, shellError } from "@/lib/shell";
+import { isMac } from "@/lib/keys/chords";
 import { Row } from "../ui";
 
 /** Links from other programs open in Promptly. Only Windows' own settings can choose that. */
@@ -24,7 +25,7 @@ export function DefaultBrowser() {
   }, [ask]);
   if (on === null) return null;
   return (
-    <Row label="Default browser" hint={on ? "Links from your other programs open here." : "Opens Windows' settings. Press Set default there, and links from your other programs open here."}>
+    <Row label="Default browser" hint={on ? "Links from your other programs open here." : isMac ? "Your Mac asks once. Then links from your other apps open here." : "Opens Windows' settings. Press Set default there, and links from your other programs open here."}>
       {on ? (
         <span className="text-sm text-fg-muted">Promptly</span>
       ) : (

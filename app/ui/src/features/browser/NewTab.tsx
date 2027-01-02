@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useResolvedTheme } from "@/app/ThemeController";
 import { DropdownMenu, IconButton, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { held } from "@/lib/keys/chords";
 import { Fav } from "./Fav";
 import { history, type Answer } from "./history/api";
 import { Omnibox } from "./history/Omnibox";
@@ -92,7 +93,7 @@ export function NewTab({ id, narrow, first = true }: { id: number; narrow: boole
         {sites.length ? (
           <div className="qs">
             {sites.map((b) => (
-              <button key={b.url} type="button" title={b.url} onClick={(e) => void (e.ctrlKey ? behind(b) : visit({ text: b.url }, id))} onAuxClick={(e) => e.button === 1 && behind(b)}>
+              <button key={b.url} type="button" title={b.url} onClick={(e) => void (held(e) ? behind(b) : visit({ text: b.url }, id))} onAuxClick={(e) => e.button === 1 && behind(b)}>
                 <Fav url={b.url} size={day ? 26 : 38} />
                 <span>{b.title || spoken(b.url)}</span>
               </button>

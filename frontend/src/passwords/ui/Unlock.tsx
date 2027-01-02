@@ -43,6 +43,7 @@ type UnlockProps = {
   onRetry?: () => void;
   onOpen: (password?: string) => void;
   hello?: () => Promise<void>;
+  helloName?: string;
   delegate?: (password: string) => Promise<void>;
   passkey?: () => Promise<void>;
   pin?: (pin: string) => Promise<void>;
@@ -50,7 +51,7 @@ type UnlockProps = {
   baseUrl: string;
 };
 
-export function Unlock({ vault, deviceName, notice, onRetry, onOpen, hello, delegate, passkey, pin, kind, baseUrl }: UnlockProps) {
+export function Unlock({ vault, deviceName, notice, onRetry, onOpen, hello, helloName, delegate, passkey, pin, kind, baseUrl }: UnlockProps) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,7 +101,7 @@ export function Unlock({ vault, deviceName, notice, onRetry, onOpen, hello, dele
     }
   };
   const waiting = mine && ["waiting", "given"].includes(mine.request.state);
-  const fingerprint = hello ? { label: "Use Windows Hello", run: () => quick(hello) } : passkey ? { label: "Use my passkey", run: () => quick(passkey) } : undefined;
+  const fingerprint = hello ? { label: `Use ${helloName ?? "Windows Hello"}`, run: () => quick(hello) } : passkey ? { label: "Use my passkey", run: () => quick(passkey) } : undefined;
 
   return (
     <LockScreen

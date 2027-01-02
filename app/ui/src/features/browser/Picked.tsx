@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import type { PpSelected, PpWebState, PpWebTab } from "@/lib/shell";
 import { useProjectsOn } from "@/features/promptly/store";
 import { useProject } from "@/stores";
+import { held } from "@/lib/keys/chords";
 import { chatHere, readySpare } from "./chat/chats";
 import { convert, countryOf, CURRENCIES, currencyOf, foreign, type Found } from "./convert";
 import { stage, useDrag } from "./drag";
@@ -185,7 +186,7 @@ function Bar({ state, tab, what, found, other, free, language, close }: { state:
             <button type="button" onClick={talk}>
               <Sparkles /> Ask
             </button>
-            <button type="button" title="Search the web, in a new tab" onClick={(e) => search(e.ctrlKey)} onAuxClick={(e) => e.button === 1 && search(true)}>
+            <button type="button" title="Search the web, in a new tab" onClick={(e) => search(held(e))} onAuxClick={(e) => e.button === 1 && search(true)}>
               <Search /> Search
             </button>
             {!other && (!words || words.error) && !found ? (

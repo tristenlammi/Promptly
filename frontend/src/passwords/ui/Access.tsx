@@ -63,7 +63,7 @@ function useProof() {
   const [proof, setProof] = useState<{ label: string; ask: () => Promise<Uint8Array | null> } | null>(null);
   useEffect(() => {
     void (async () => {
-      if (platform.hello && (await vault.store.getMeta<boolean>("hello_enabled")) && (await platform.hello.available())) return setProof({ label: "Use Windows Hello", ask: () => platform.hello!.unlock() });
+      if (platform.hello && (await vault.store.getMeta<boolean>("hello_enabled")) && (await platform.hello.available())) return setProof({ label: `Use ${platform.hello.name ?? "Windows Hello"}`, ask: () => platform.hello!.unlock() });
       const saved = await vault.store.getMeta<PasskeyUnlock>("passkey_unlock");
       if (saved) setProof({ label: "Use my passkey", ask: () => openPasskeyUnlock(saved) });
     })();
@@ -112,7 +112,7 @@ export function PasswordPage() {
     <Page title="Change my vault password" parent="settings" testId="change-password">
       <form className="grid gap-5" onSubmit={change}>
         {forgot ? (
-          <Callout>Choose a new one. This device then asks for {proof!.label === "Use my passkey" ? "your passkey" : "Windows Hello"}, to be sure it's you.</Callout>
+          <Callout>Choose a new one. This device then asks for {proof!.label === "Use my passkey" ? "your passkey" : (platform.hello?.name ?? "Windows Hello")}, to be sure it's you.</Callout>
         ) : (
           <Label text="Your vault password now">
             <input className={inputClass} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
@@ -159,6 +159,7 @@ function HelloRow() {
     void Promise.all([platform.hello?.available() ?? false, vault.store.getMeta<boolean>("hello_enabled")]).then(([can, on]) => setState({ can, on: !!on }));
   }, [vault, platform]);
   if (!state?.can) return null;
+  const name = platform.hello?.name ?? "Windows Hello";
   const set = async (on: boolean) => {
     await vault.store.setMeta("hello_enabled", on);
     setState({ can: true, on });
@@ -167,14 +168,14 @@ function HelloRow() {
     <>
       <ToggleRow
         leading={<Fingerprint className="h-[19px] w-[19px]" />}
-        title="Windows Hello"
-        detail="Your face, fingerprint or Windows PIN"
+        title={name}
+        detail={name === "Windows Hello" ? "Your face, fingerprint or Windows PIN" : "Your fingerprint or this Mac's password"}
         checked={state.on}
         onChange={(on) => (on ? setAsking(true) : void platform.hello!.disable().then(() => set(false)).catch((e) => toast(errorText(e), "err")))}
       />
       {asking && (
         <PasswordSheet
-          title="Turn on Windows Hello"
+          title={`Turn on ${name}`}
           label="Turn it on"
           onClose={() => setAsking(false)}
           onGo={async (pw) => {
@@ -183,7 +184,7 @@ function HelloRow() {
             raw.fill(0);
             await set(true);
             setAsking(false);
-            toast("Windows Hello opens your vault now");
+            toast(`${name} opens your vault now`);
           }}
         />
       )}

@@ -13,9 +13,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use super::space::{all, front, numbered, FIRST, PRIVATE_FROM};
-use super::{
-    arrange, close_views, label, make, now, passwords, start, tell, window, with, Args, Space,
-};
+use super::{arrange, close_views, label, make, now, passwords, start, tell, with, Args, Space};
 use crate::checks::clamp_text;
 use crate::state::{lock, Shell};
 
@@ -332,7 +330,7 @@ pub async fn go(app: &AppHandle, no: u32) -> Result<Space, String> {
         passwords::leave(&old);
         let (dark, showing, full) = with(&old, |i| {
             i.left = now();
-            let full = i.full.take().is_some();
+            let full = i.full.take();
             (i.dark, std::mem::replace(&mut i.showing, false), full)
         });
         with(&new, |i| {
@@ -341,8 +339,15 @@ pub async fn go(app: &AppHandle, no: u32) -> Result<Space, String> {
         });
         shell.web.show(no);
         kept(app, |k| k.front = no);
-        if full {
-            if let Some(w) = window::main(&new) {
+        // On a Mac it is the page that has the whole screen, in a window of its own.
+        #[cfg(target_os = "macos")]
+        if let Some(v) = full.and_then(|id| old.get_webview(&super::label(id))) {
+            let _ =
+                v.eval("(document.exitFullscreen ?? document.webkitExitFullscreen).call(document)");
+        }
+        #[cfg(windows)]
+        if full.is_some() {
+            if let Some(w) = super::window::main(&new) {
                 let _ = w.set_fullscreen(false);
             }
         }

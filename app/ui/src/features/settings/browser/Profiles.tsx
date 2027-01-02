@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
 import { plural } from "@/lib/format";
 import { getShell, shellError, type PpWebArgs, type PpWebProfiles, type PpWebVault } from "@/lib/shell";
+import { keyText } from "@/lib/keys/chords";
 import { Row } from "../ui";
 
 const COLOURS = ["Clay", "Ochre", "Moss", "Teal", "Blue", "Plum"];
@@ -65,7 +66,7 @@ export function Profiles() {
             <Button icon={<Plus />} disabled={now!.list.length >= now!.most} onClick={() => void add()}>
               Add a profile
             </Button>
-            <p className="min-w-0 flex-1 text-xs text-fg-subtle">Change profile from the button under your tabs, or with Ctrl+Shift+M. If you turn this off, your first profile is shown and the others are kept for when you turn it on again.</p>
+            <p className="min-w-0 flex-1 text-xs text-fg-subtle">Change profile from the button under your tabs, or with {keyText("mod+shift+m")}. If you turn this off, your first profile is shown and the others are kept for when you turn it on again.</p>
           </div>
         </>
       ) : null}

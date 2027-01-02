@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { Fav } from "../Fav";
 import { flat, useWebStore, web } from "../store";
 import { getShell } from "@/lib/shell";
+import { held } from "@/lib/keys/chords";
 import { history, type Answer } from "./api";
 import { askable, complete, fold, MOST, pieces, spoken, suggest, withOwn, wordsOf, type Completion, type Suggestion } from "./suggest";
 
@@ -321,7 +322,7 @@ function List({
   const hold = (e: React.MouseEvent) => e.preventDefault();
   const press = (s: Suggestion, there?: boolean) => ({
     onMouseDown: hold,
-    onClick: (e: React.MouseEvent) => go(s, e.ctrlKey ? "behind" : "here", there),
+    onClick: (e: React.MouseEvent) => go(s, held(e) ? "behind" : "here", there),
     onAuxClick: (e: React.MouseEvent) => e.button === 1 && go(s, "behind", there),
   });
   return createPortal(

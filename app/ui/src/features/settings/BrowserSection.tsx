@@ -11,6 +11,7 @@ import { Profiles } from "./browser/Profiles";
 import { SearchEngine } from "./browser/SearchEngine";
 import { Heading, Row, SectionTitle } from "./ui";
 
+const asked = (now: PpSites | null) => ASKED.filter((k) => now?.kinds?.includes(k.id) ?? true);
 const plain = (site: string) => site.replace(/^https:\/\//, "").replace(/\/$/, "");
 
 /** With profiles each has its own of what these sections are about: which one this is. */
@@ -82,7 +83,7 @@ export function BrowserSites() {
           {error}
         </p>
       ) : null}
-      {ASKED.map((k) => (
+      {asked(now).map((k) => (
         <Row key={k.id} label={k.label} hint={k.hint}>
           <SegmentedControl<"ask" | "never">
             aria-label={k.label}
@@ -147,7 +148,7 @@ function Sites({ now, run }: { now: PpSites | null; run: (op: string, args?: PpW
       {now.sites.length === 0 ? <p className="py-3 text-sm text-fg-subtle">None yet.</p> : null}
       <form onSubmit={(e) => void add(e)} className="mt-3 flex flex-wrap items-center gap-2">
         <Input aria-label="Site to allow" placeholder="maps.example.com" value={site} onChange={(e) => setSite(e.target.value)} className="min-w-0 flex-1" />
-        <Select aria-label="What to allow" value={kind} onChange={setKind} options={ASKED.map((k) => ({ value: k.id, label: k.short }))} className="w-40" />
+        <Select aria-label="What to allow" value={kind} onChange={setKind} options={asked(now).map((k) => ({ value: k.id, label: k.short }))} className="w-40" />
         <Button type="submit" disabled={!site.trim()}>
           Allow
         </Button>

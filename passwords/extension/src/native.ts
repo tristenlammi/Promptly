@@ -3,7 +3,7 @@
 // `hello: nativeHello()` is all a page needs, plus a background message to adopt the secret.
 // The host only accepts this extension if the desktop app registered its id, and the host's
 // Hello is a convenience gate, not a crypto boundary: see SECURITY.md.
-import { APP_BUILD, ext } from "./rpc";
+import { HELLO, APP_BUILD, ext } from "./rpc";
 import { toApp } from "./toapp";
 
 export const NATIVE_HOST = "org.promptly.passwords";
@@ -47,17 +47,17 @@ export function nativeHello() {
     available: async () => (await nativeHelloStatus()).available,
     enable: async (secret: Uint8Array) => {
       const r = await send({ t: "enable", secret: toB64u(secret) });
-      if (!r.ok) throw new Error(r.error ?? "Windows Hello didn't turn on");
+      if (!r.ok) throw new Error(r.error ?? `${HELLO} didn't turn on`);
     },
     unlock: async (): Promise<Uint8Array | null> => {
       const r = await send({ t: "unlock" });
       if (r.ok && r.secret) return fromB64u(r.secret);
       if (r.cancelled) return null;
-      throw new Error(r.error ?? "Windows Hello didn't work");
+      throw new Error(r.error ?? `${HELLO} didn't work`);
     },
     disable: async () => {
       const r = await send({ t: "disable" });
-      if (!r.ok) throw new Error(r.error ?? "Windows Hello didn't turn off");
+      if (!r.ok) throw new Error(r.error ?? `${HELLO} didn't turn off`);
     },
   };
 }

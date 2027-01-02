@@ -8,6 +8,7 @@ import { inStepHere, sendEntry, SendButton, useSync } from "./devices";
 import { toggleChat } from "./keys";
 import { openAppSettings } from "@/features/promptly/store";
 import { useUpdateStore } from "@/features/updates/store";
+import { held, isMac, keyText } from "@/lib/keys/chords";
 import { Omnibox } from "./history/Omnibox";
 import { toggleHistory } from "./history/open";
 import { savable, savePage } from "./keep";
@@ -29,6 +30,8 @@ export const handle = {
 };
 
 export function WindowButtons({ maximised }: { maximised: boolean }) {
+  // A Mac draws its own, in the left corner.
+  if (isMac) return null;
   return (
     <div className="ctl">
       <button type="button" tabIndex={-1} title="Minimise" aria-label="Minimise" onClick={() => void web("win", { text: "min" })}>
@@ -54,15 +57,15 @@ const Copies = () => (
 export function Nav({ tab }: { tab: PpWebTab | null }) {
   // The middle button (or Ctrl) opens that page in a tab behind this one.
   const to = (step: "back" | "forward" | "reload") => ({
-    onClick: (e: React.MouseEvent) => void (e.ctrlKey ? web(step, { back: true }) : web(step)),
+    onClick: (e: React.MouseEvent) => void (held(e) ? web(step, { back: true }) : web(step)),
     onAuxClick: (e: React.MouseEvent) => void (e.button === 1 && web(step, { back: true })),
   });
   return (
     <>
-      <Icon label="Back" hint="Alt+Left" disabled={!tab?.back && !tab?.trouble?.held} {...to("back")}>
+      <Icon label="Back" hint={isMac ? "⌘[" : "Alt+Left"} disabled={!tab?.back && !tab?.trouble?.held} {...to("back")}>
         <ArrowLeft className="i" />
       </Icon>
-      <Icon label="Forward" hint="Alt+Right" disabled={!tab?.forward} {...to("forward")}>
+      <Icon label="Forward" hint={isMac ? "⌘]" : "Alt+Right"} disabled={!tab?.forward} {...to("forward")}>
         <ArrowRight className="i" />
       </Icon>
       {tab?.loading ? (
@@ -70,7 +73,7 @@ export function Nav({ tab }: { tab: PpWebTab | null }) {
           <X className="i" />
         </Icon>
       ) : (
-        <Icon label="Load again" hint="Ctrl+R" disabled={!tab?.url} {...to("reload")}>
+        <Icon label="Load again" hint={keyText("mod+r")} disabled={!tab?.url} {...to("reload")}>
           <RotateCw className="i" />
         </Icon>
       )}
@@ -89,7 +92,7 @@ function Icon({ label, hint, className, children, ...rest }: { label: string; hi
 export function StarButton({ tab, ready }: { tab: PpWebTab | null; ready: boolean }) {
   const on = useWebStore((s) => !!tab?.url && flat(s.marks).some((b) => b.url === tab.url));
   return (
-    <Icon label={on ? "Remove the bookmark" : "Bookmark this page"} hint="Ctrl+D" aria-pressed={on} disabled={!tab?.url || !ready} onClick={() => void star()}>
+    <Icon label={on ? "Remove the bookmark" : "Bookmark this page"} hint={keyText("mod+d")} aria-pressed={on} disabled={!tab?.url || !ready} onClick={() => void star()}>
       <Star className={cn("i", on && "lit")} />
     </Icon>
   );
@@ -159,7 +162,7 @@ export function ChatButton() {
   const on = useWebStore((s) => s.look.chat);
   const waits = useAsks((s) => s.cards.length > 0);
   return (
-    <Icon label={on ? "Close Ask" : waits ? "Ask, it is waiting for you" : "Ask about this page"} hint="Ctrl+Shift+E" className={cn(on && "on")} aria-pressed={on} onClick={toggleChat}>
+    <Icon label={on ? "Close Ask" : waits ? "Ask, it is waiting for you" : "Ask about this page"} hint={keyText("mod+shift+e")} className={cn(on && "on")} aria-pressed={on} onClick={toggleChat}>
       <Sparkles className="i" />
       {waits && !on ? <span className="dot wait" /> : null}
     </Icon>

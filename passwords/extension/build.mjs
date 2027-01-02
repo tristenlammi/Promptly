@@ -2,6 +2,7 @@
 // rather than a framework: fewer dependencies in a password manager, and every line of
 // what ships is ours or pinned. See passwords/DECISIONS.md.
 //   node build.mjs chrome|firefox|all [--test]
+//   node build.mjs safari --app: for the desktop app on a Mac, whose web view is Apple's.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -20,6 +21,7 @@ const TEST = process.argv.includes("--test");
 /** For the desktop app's own browser: everything is granted from the start, since the app's web
  *  view has no prompt to grant it with. Never published. */
 const APP = process.argv.includes("--app");
+if (target === "safari" && !APP) throw new Error("There is no build for Safari itself: give --app");
 const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
 /** Where a signed Firefox release looks for updates: the list sign-firefox.mjs keeps, on main. */
 const FIREFOX_UPDATE_URL = "https://raw.githubusercontent.com/tristenlammi/Promptly/main/passwords/extension/updates.json";
@@ -68,6 +70,15 @@ function manifest(engine) {
       ...(base.optional_permissions ? { optional_permissions: [...base.optional_permissions, "readingList"] } : {}),
       side_panel: { default_path: "vault.html" },
       web_accessible_resources: [{ ...base.web_accessible_resources[0], use_dynamic_url: true }],
+    };
+  }
+  if (engine === "safari") {
+    // What WebKit doesn't know it would only complain about (mac.ts has these from the app).
+    const lacks = ["idle", "clipboardRead", "bookmarks", "history", "notifications"];
+    return {
+      ...base,
+      background: { scripts: ["background.js"], type: "module", persistent: false },
+      permissions: base.permissions.filter((p) => !lacks.includes(p)),
     };
   }
   return {

@@ -1,6 +1,6 @@
 // The window that asks: which passkey, or make one. Its own window, so a page can't
 // cover it or trick a click on it. The real origin comes from the background.
-import { APP_BUILD, ext } from "./rpc";
+import { COMPUTER, HELLO, APP_BUILD, ext } from "./rpc";
 import { toApp } from "./toapp";
 
 const root = document.getElementById("root")!;
@@ -43,10 +43,10 @@ async function hello(err: HTMLElement): Promise<boolean> {
   try {
     const r = await call({ t: "pkHello" });
     if (r.gone) window.close();
-    else if (!r.yes) err.textContent = "Windows didn't confirm it's you. Try again, or type it instead.";
+    else if (!r.yes) err.textContent = `${COMPUTER} didn't confirm it's you. Try again, or type it instead.`;
     return r.yes === true;
   } catch (x) {
-    err.textContent = x instanceof Error ? x.message : "Windows Hello didn't work";
+    err.textContent = x instanceof Error ? x.message : `${HELLO} didn't work`;
     return false;
   }
 }
@@ -217,7 +217,7 @@ async function render() {
     const form = unlockForm();
     if (p.hello) {
       const err = el("p", "", "err");
-      root.append(button("Unlock with Windows Hello", () => void hello(err).then((yes) => (yes ? render() : undefined)), true), err);
+      root.append(button(`Unlock with ${HELLO}`, () => void hello(err).then((yes) => (yes ? render() : undefined)), true), err);
     }
     root.append(form, others());
     fit();

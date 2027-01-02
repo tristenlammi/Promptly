@@ -3,7 +3,7 @@
 // vault counts only on a press this frame judged good (press.ts). A browser that can't
 // judge one sends the person to the toolbar popup, which a page can't cover.
 import { inlineCanAct, pressGuard } from "./press";
-import { ext } from "./rpc";
+import { APP_BUILD, ext } from "./rpc";
 
 const root = document.getElementById("root")!;
 const token = location.hash.slice(1);
@@ -82,7 +82,7 @@ async function init() {
   } else {
     const how = document.createElement("div");
     how.className = "sub";
-    how.textContent = "Firefox can't confirm this is really showing, so you answer in the toolbar panel.";
+    how.textContent = APP_BUILD ? "You answer in Passwords, which this opens." : "Firefox can't confirm this is really showing, so you answer in the toolbar panel.";
     root.appendChild(how);
     const go = document.createElement("button");
     go.type = "button";

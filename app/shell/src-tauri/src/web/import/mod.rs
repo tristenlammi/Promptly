@@ -268,6 +268,7 @@ async fn remember(app: &Space, visits: Vec<history::Visit>, mut older: bool) -> 
 
 /// Makes a run of bookmarks and answers with their numbers, `null` for one that was refused. `in`
 /// is a folder further up in the same run, `id` one that was there before.
+#[cfg(windows)]
 const MAKE: &str = r#"(async (list) => {
   const ids = [];
   for (const m of list) {
@@ -281,6 +282,7 @@ const MAKE: &str = r#"(async (list) => {
 
 /// The last made goes first, so that a folder is empty by its turn. One the person has put
 /// something in since stays.
+#[cfg(windows)]
 const UNMAKE: &str = r#"(async (ids) => {
   let gone = 0;
   for (const id of ids) try { await chrome.bookmarks.remove(id); gone++; } catch {}
@@ -330,6 +332,9 @@ async fn put(app: &Space, found: Found, folder: Option<&str>) -> Result<Brought,
             break;
         }
         let list = told(run, ids.len(), &ids);
+        #[cfg(target_os = "macos")]
+        let made = super::mac::marks::run(app, "make", &[list]);
+        #[cfg(windows)]
         let made = passwords::in_extension_within(app, &format!("{MAKE}({list})"), 60).await;
         let made = made.and_then(|v| {
             serde_json::from_value::<Vec<Option<String>>>(v)
@@ -397,8 +402,14 @@ async fn undo(app: &Space) -> Result<Value, String> {
     ids.reverse();
     let mut gone = 0;
     for (n, some) in ids.chunks(AT_ONCE).enumerate() {
-        let script = format!("{UNMAKE}({})", json!(some));
-        let n = match passwords::in_extension_within(app, &script, 60).await {
+        #[cfg(target_os = "macos")]
+        let done = super::mac::marks::run(app, "unmake", &[json!(some)]);
+        #[cfg(windows)]
+        let done = {
+            let script = format!("{UNMAKE}({})", json!(some));
+            passwords::in_extension_within(app, &script, 60).await
+        };
+        let n = match done {
             Ok(n) => n,
             Err(e) => {
                 // What is left can be tried again.

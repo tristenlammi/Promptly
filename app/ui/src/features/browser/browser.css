@@ -24,6 +24,11 @@
 
   /* A Mac's three buttons stand in the row's corner (`as_on_a_mac` in `window.rs`). */
   &.mac > .half:first-child { padding-left: 86px; }
+  &.mac.row { padding-left: 86px; }
+  &.mac.tall.left .corner:not(.narrow) { padding-left: 86px; }
+  /* Beside them there is no room in a column of icons, so its button goes past them. */
+  &.mac.tall.left.slim .corner.narrow { width: 126px; padding-left: 82px; }
+  &.mac.tall.right > .over { padding-left: 86px; }
   /* Moving the window by it would mark the words in it. */
   &.mac { -webkit-user-select: none; user-select: none; }
 

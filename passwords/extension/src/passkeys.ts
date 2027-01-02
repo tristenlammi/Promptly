@@ -7,7 +7,7 @@ import { broughtOver, getAssertion, makeCredential, otherWay, rpIdAllowed, siteC
 import { checkPasskeyPin, clearPinTries, makePinVerifier, type MetaStore, passkeyPinOf, PIN_TRIES, pinProblem, pinTries, savePasskeyPin } from "../../../frontend/src/passwords/core/passkeypin";
 import type { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { offered, saveTo } from "./kin";
-import { APP_BUILD, ext } from "./rpc";
+import { HELLO, APP_BUILD, ext } from "./rpc";
 import { toApp } from "./toapp";
 
 type Req = {
@@ -390,7 +390,7 @@ export async function handlePasskey(
   }
   // The same with Windows Hello: one answer to Windows both opens the vault and is the proof.
   if (msg.t === "pkHello") {
-    if (!guard?.hello) throw new Error("Windows Hello isn't available here");
+    if (!guard?.hello) throw new Error(`${HELLO} isn't available here`);
     const rp = req.options._rp as string;
     req.provedAt = undefined;
     const yes = client()?.unlocked ? await guard.hello.verify(req.op === "create" ? `Save a passkey for ${rp}` : `Sign in to ${rp} with your passkey`) : await guard.hello.unlock();

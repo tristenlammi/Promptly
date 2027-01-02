@@ -11,6 +11,7 @@
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
+#[cfg(windows)]
 use tauri::{Manager, Webview};
 use url::Url;
 #[cfg(windows)]
@@ -22,7 +23,9 @@ use webview2_com::{
 #[cfg(windows)]
 use windows_core::{Interface, HSTRING, PWSTR};
 
-use super::{dir, label, view, with, Space};
+#[cfg(windows)]
+use super::label;
+use super::{dir, view, with, Space};
 #[cfg(windows)]
 use crate::state::lock;
 
@@ -140,10 +143,10 @@ pub fn may_ask(app: &Space, name: &str, yes: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 /// Any web view of the browser's own profile, which is where the answers are kept.
 pub fn anyone(app: &Space) -> Option<Webview> {
-    // On a Mac what the extension keeps is apart from what sites do.
-    app.bridge().filter(|_| cfg!(windows)).or_else(|| {
+    app.bridge().or_else(|| {
         let tabs: Vec<(u32, String)> = with(app, |i| {
             i.book.tabs.iter().map(|t| (t.id, t.url.clone())).collect()
         });

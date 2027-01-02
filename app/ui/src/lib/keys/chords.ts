@@ -9,6 +9,12 @@
 export const isMac: boolean =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
+/** The key that opens a link behind the page, and that the browser's shortcuts begin with. */
+export const held = (e: { ctrlKey: boolean; metaKey: boolean }): boolean => (isMac ? e.metaKey : e.ctrlKey);
+
+/** "mod+shift+t" as a person reads it: "Ctrl+Shift+T", or "⇧⌘T". */
+export const keyText = (chord: string): string => formatChord(chord).join(isMac ? "" : "+");
+
 export interface ParsedChord {
   ctrl: boolean;
   alt: boolean;

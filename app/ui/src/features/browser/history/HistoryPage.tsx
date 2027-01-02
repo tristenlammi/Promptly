@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, ConfirmDialog, ContextMenu, IconButton, Spinner, toast, type MenuEntry } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { shellError, type PpWebState } from "@/lib/shell";
+import { held } from "@/lib/keys/chords";
 import { Fav } from "../Fav";
 import { siteOf, web } from "../store";
 import { history, type Line, type Span } from "./api";
@@ -145,7 +146,7 @@ function Page() {
                     <li key={v.key} className={cn(chosen.has(v.key) && "on")} onContextMenu={() => setMenu(v)}>
                       <Checkbox checked={chosen.has(v.key)} onChange={(on) => choose(v, on)} aria-label={`Select ${title}`} />
                       <time dateTime={new Date(v.at).toISOString()}>{time.format(v.at)}</time>
-                      <button type="button" className="go" data-mark title={v.url} onClick={(e) => go(v, e.ctrlKey)} onAuxClick={(e) => e.button === 1 && go(v, true)}>
+                      <button type="button" className="go" data-mark title={v.url} onClick={(e) => go(v, held(e))} onAuxClick={(e) => e.button === 1 && go(v, true)}>
                         <Fav url={v.url} />
                         <span className="n">
                           <Marked text={title} words={words} />

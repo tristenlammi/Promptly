@@ -1096,6 +1096,9 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
         }
         "print" => {
             if let Some(v) = view {
+                #[cfg(target_os = "macos")]
+                mac::native(&v, |view, _| mac::tab::print(view));
+                #[cfg(windows)]
                 let _ = v.eval("window.print()");
             }
         }

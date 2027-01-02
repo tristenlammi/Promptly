@@ -24,7 +24,9 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 #[cfg(windows)]
 use windows_core::Interface;
 
-use super::super::{bridge, passwords, save, site_of, with, Space};
+#[cfg(windows)]
+use super::super::bridge;
+use super::super::{passwords, save, site_of, with, Space};
 #[cfg(windows)]
 use super::super::{sites, view};
 #[cfg(windows)]
@@ -37,6 +39,7 @@ type What = COREWEBVIEW2_BROWSING_DATA_KINDS;
 type What = &'static str;
 
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub struct Kinds {
     pub history: bool,
     pub cookies: bool,
@@ -215,29 +218,36 @@ pub struct Gone {
 /// Passwords extension may sync them (`passwords/SYNC.md`), and forgets there what goes here. Of a
 /// site also goes what the history never had, such as an address passed through.
 pub async fn notes_of(app: &Space, gone: Gone) {
-    // On a Mac the extension is shown the app's own history, and nobody else notes anything.
-    if cfg!(target_os = "macos") {
-        return;
+    // On a Mac the extension is shown the app's own history, and is told what it lacks now.
+    #[cfg(target_os = "macos")]
+    return gone_is(app, json!({ "allHistory": false, "sites": gone.sites }));
+    #[cfg(windows)]
+    {
+        if app.bridge().is_none() {
+            // Without the extension nobody else reads them.
+            return own_notes(app, 0).await;
+        }
+        let script = format!(
+            "({})({}, {})",
+            include_str!("notes.js").trim_end(),
+            json!(gone.sites),
+            json!(gone.visits)
+        );
+        if bridge::run(app, script).await != Some(json!(true)) {
+            tracing::warn!("the web view's own notes of what was removed could not be cleared");
+        }
     }
-    if app.bridge().is_none() {
-        // Without the extension nobody else reads them.
-        return own_notes(app, 0).await;
-    }
-    let script = format!(
-        "({})({}, {})",
-        include_str!("notes.js").trim_end(),
-        json!(gone.sites),
-        json!(gone.visits)
-    );
-    if bridge::run(app, script).await != Some(json!(true)) {
-        tracing::warn!("the web view's own notes of what was removed could not be cleared");
-    }
+}
+
+#[cfg(target_os = "macos")]
+fn gone_is(app: &Space, how: serde_json::Value) {
+    super::super::mac::extras::history_is(app, "onVisitRemoved", how);
 }
 
 /// The notes the web view makes of every page for itself. Nothing in the app reads them.
 pub async fn own_notes(app: &Space, since: i64) {
     #[cfg(target_os = "macos")]
-    let _ = (app, since);
+    gone_is(app, json!({ "allHistory": since <= 0, "since": since }));
     #[cfg(windows)]
     {
         let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
@@ -250,7 +260,7 @@ pub async fn own_notes(app: &Space, since: i64) {
 
 pub async fn own_notes_before(app: &Space, before: i64) {
     #[cfg(target_os = "macos")]
-    let _ = (app, before);
+    gone_is(app, json!({ "allHistory": false, "before": before }));
     #[cfg(windows)]
     {
         let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];

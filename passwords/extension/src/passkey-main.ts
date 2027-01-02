@@ -4,13 +4,37 @@
 // world and the background. All this does is carry the request and shape the answer.
 // The native API stays available as the fallback, and a request we can't carry always
 // ends up there rather than hanging.
+declare const __ENGINE__: string;
 (() => {
+  // A web view of Apple's has no passkeys of its own for an app that isn't a browser by Apple's
+  // leave, and may not even have their names. A site looks for those before it offers any.
+  const BARE = typeof __ENGINE__ !== "undefined" && __ENGINE__ === "safari";
+  if (BARE && window.isSecureContext) {
+    const named = globalThis as unknown as Record<string, unknown>;
+    for (const name of ["AuthenticatorResponse", "AuthenticatorAttestationResponse", "AuthenticatorAssertionResponse", "PublicKeyCredential"]) {
+      if (name in named) continue;
+      const made = { [name]: class { constructor() { throw new TypeError("Illegal constructor"); } } }[name];
+      Object.defineProperty(named, name, { value: made, configurable: true, writable: true });
+    }
+    if (!navigator.credentials) {
+      const none = () => Promise.resolve(null);
+      Object.defineProperty(navigator, "credentials", { value: { create: none, get: none, store: none, preventSilentAccess: () => Promise.resolve() }, configurable: true });
+    }
+    (PublicKeyCredential as unknown as Record<string, unknown>).isConditionalMediationAvailable = () => Promise.resolve(true);
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+  }
   if (!navigator.credentials || typeof PublicKeyCredential === "undefined") return;
 
   const native = {
     create: navigator.credentials.create.bind(navigator.credentials),
     get: navigator.credentials.get.bind(navigator.credentials),
   };
+  if (BARE) {
+    const no = () => Promise.reject(new DOMException("The request wasn't allowed.", "NotAllowedError"));
+    const [create, get] = [native.create, native.get];
+    native.create = (o) => (o?.publicKey ? no() : create(o));
+    native.get = (o) => (o?.publicKey ? no() : get(o));
+  }
   const origPost = window.postMessage.bind(window);
   // The bridge answers straight away if it's there. It may not be: on-click mode, a page
   // that loaded before the mode changed, an extension that's been updated or removed.
@@ -183,6 +207,8 @@
         });
       });
       origPost({ __pk: "offer", id, options: req }, location.origin);
+      // With none of its own there is nothing else to wait for.
+      if (BARE) return;
       native.get({ ...options, signal: stop.signal }).then(
         (v) => finish(() => resolve(v)),
         (e) => finish(() => reject(e)),

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isMac } from "@/lib/keys/chords";
 import { openClear, toggleHistory } from "./history/open";
 import { find } from "./FindBar";
 import { endPeek } from "./Peek";
@@ -91,6 +92,21 @@ function shifted(k: string, code: string): string | undefined {
   return { t: "reopen", e: "chat", n: "private" }[k];
 }
 
+/** What a key says on a Mac (`web/mac/view.rs` has the same for a page). ⌘H is the system's. */
+export function onMac(e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): string | undefined {
+  const k = e.key.toLowerCase();
+  const { metaKey: cmd, ctrlKey: ctrl, altKey: alt, shiftKey: shift } = e;
+  if (k === "tab" && ctrl && !cmd && !alt) return shift ? "previous" : "next";
+  if (!cmd || ctrl) return;
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
+  // With ⇧ some of them take a picture of the screen.
+  if (digit) return shift ? undefined : alt ? `profile-${digit}` : `tab-${digit}`;
+  if (alt) return shift ? undefined : { ArrowRight: "next", ArrowLeft: "previous" }[e.code];
+  if (zoomed(k)) return zoomed(k);
+  if (shift) return { t: "reopen", e: "chat", n: "private", m: "profiles", g: "find-back", backspace: "clear-data", "]": "next", "}": "next", "[": "previous", "{": "previous" }[k];
+  return { t: "new", w: "close", l: "address", d: "bookmark", y: "history", r: "reload", f: "find", g: "find-on", "[": "back", "]": "forward" }[k];
+}
+
 export function useBrowserKeys() {
   useEffect(() => {
     const fromPage = (e: WindowEventMap["pp-shell:web-key"]) => act(e.detail);
@@ -101,14 +117,15 @@ export function useBrowserKeys() {
       }
       const { peek } = useWebStore.getState().state ?? {};
       if (e.key === "Escape" && peek && !document.querySelector("[data-radix-popper-content-wrapper], [role=dialog]") && !(e.target as HTMLElement).closest?.("input, textarea")) return endPeek();
-      if (!e.ctrlKey || e.altKey) return;
+      if (!isMac && (!e.ctrlKey || e.altKey)) return;
       const k = e.key.toLowerCase();
-      const what =
-        zoomed(k) ?? (k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload", f: "find", g: "find-on" }[k]);
+      const what = isMac
+        ? onMac(e)
+        : zoomed(k) ?? (k === "tab" ? (e.shiftKey ? "previous" : "next") : e.shiftKey ? shifted(k, e.code) : /^[1-9]$/.test(k) ? `tab-${k}` : { t: "new", w: "close", l: "address", d: "bookmark", h: "history", r: "reload", f: "find", g: "find-on" }[k]);
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (what === "reload") void web("reload");
+      if (what === "reload" || what === "back" || what === "forward") void web(what);
       else act(what);
     };
     // Over a page the engine does it itself. Over the rows around them it would make those larger.

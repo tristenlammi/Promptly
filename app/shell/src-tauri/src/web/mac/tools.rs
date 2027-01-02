@@ -6,9 +6,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
-use objc2_foundation::{
-    NSArray, NSData, NSError, NSObject, NSObjectProtocol, NSSet, NSString, NSURL,
-};
+use objc2_foundation::{NSArray, NSData, NSError, NSObject, NSObjectProtocol, NSSet, NSString};
 use objc2_web_kit::{
     WKBackForwardListItem, WKContentWorld, WKScriptMessage, WKScriptMessageHandler,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
@@ -18,7 +16,7 @@ use serde_json::{json, Value};
 use tauri::Webview;
 
 use super::super::Space;
-use super::{asked, native, text, Answer};
+use super::{asked, text, Answer};
 use crate::mac::picture;
 
 pub async fn run(
@@ -352,17 +350,6 @@ pub fn add_script(
             .userContentController()
             .addUserScript(&script);
     }
-}
-
-/// Goes to an address, whatever it is: `Webview::navigate` lets the app's own pages be refused.
-pub fn load(view: &Webview, url: &url::Url) {
-    let url = url.to_string();
-    native(view, move |view, _| {
-        if let Some(url) = NSURL::URLWithString(&text(&url)) {
-            // SAFETY: on the main thread.
-            unsafe { view.loadRequest(&objc2_foundation::NSURLRequest::requestWithURL(&url)) };
-        }
-    });
 }
 
 #[cfg(test)]

@@ -35,7 +35,8 @@ export type ToApp =
   | { t: "app:tab-came"; id: string; url: string; title: string; from: string };
 
 /** The parts of the extension that may ask. Never a page of a site, nor what we draw inside one. */
-const MAY_ASK = ["/background.js", "/popup.html", "/vault.html", "/passkey.html"];
+/** In WebKit the background is a page that it makes itself. */
+const MAY_ASK = ["/background.js", "/_generated_background_page.html", "/popup.html", "/vault.html", "/passkey.html"];
 
 export function mayAsk(sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== ext.runtime.id || !sender.url?.startsWith(ext.runtime.getURL(""))) return false;

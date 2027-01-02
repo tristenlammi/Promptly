@@ -10,6 +10,7 @@ import { Fav } from "./Fav";
 import { edit, grabMark, openFolder, PROMPTLY, useFolders, useMarkDrag, type Aim, type Held } from "./markdrag";
 import { findMark } from "./sort";
 import { promptly } from "@/features/promptly/store";
+import { held as behindKey } from "@/lib/keys/chords";
 import { loadMarks, setLook, useWebStore, visit, web } from "./store";
 
 const go = (b: PpBookmark) => void (b.url && visit({ text: b.url }));
@@ -159,7 +160,7 @@ const Mark = memo(function Mark({ mark, tall, held, into, style }: { mark: PpBoo
           aria-expanded={folder ? open : undefined}
           onPointerDown={(e) => grabMark(e, mark)}
           onPointerEnter={() => folder && glide(mark.id)}
-          onClick={(e) => (mark.url ? (e.ctrlKey ? behind(mark) : (openFolder(null), go(mark))) : open ? shut(mark.id) : openFolder(mark.id))}
+          onClick={(e) => (mark.url ? (behindKey(e) ? behind(mark) : (openFolder(null), go(mark))) : open ? shut(mark.id) : openFolder(mark.id))}
           onAuxClick={(e) => e.button === 1 && mark.url && behind(mark)}
         >
           {folder ? open || into ? <FolderOpen className="i" /> : <Folder className="i" /> : <Fav url={mark.url} />}
@@ -355,8 +356,8 @@ function Apps() {
               onAuxClick={(e) => e.button === 1 && !choosing && void web("app", { text: a.id, back: true })}
               onClick={(e) => {
                 if (choosing) return setLook({ apps: on ? chosen.filter((c) => c !== a.id) : [...chosen, a.id] });
-                if (!e.ctrlKey) openFolder(null);
-                void web("app", { text: a.id, back: e.ctrlKey });
+                if (!behindKey(e)) openFolder(null);
+                void web("app", { text: a.id, back: behindKey(e) });
               }}
             >
               <img src={appPicture(a.id)} alt="" width={18} height={18} className="fav-img" draggable={false} />

@@ -1,19 +1,35 @@
 // Messages between the extension's parts. Secrets only ever travel from the background
 // to a content script at fill time, and to trusted extension pages when asked.
+import { withMac } from "./mac";
 import type { OpenCare } from "../../../frontend/src/passwords/core/autofill/flow";
 
 declare global {
   const __APP_BUILD__: boolean;
 }
 
-export const ext: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome;
+declare const __ENGINE__: string;
+
+const ENGINE = typeof __ENGINE__ === "undefined" ? "chrome" : __ENGINE__;
+/** Only Chromium can tell that a menu in a page is really showing (press.ts). Elsewhere what is
+ *  picked there is finished in the panel, which no page can cover. */
+export const HANDS_OFF = ENGINE !== "chrome";
+/** What the computer itself asks with that it's you. */
+export const HELLO = ENGINE === "safari" ? "Touch ID" : "Windows Hello";
+export const COMPUTER = ENGINE === "safari" ? "Your Mac" : "Windows";
+
+/** A page of ours or the background, and not a page of a site. */
+const OURS = typeof location !== "undefined" && /^(chrome|webkit)-extension:$/.test(location.protocol);
+
+const given: typeof chrome = (globalThis as unknown as { browser?: typeof chrome }).browser ?? chrome;
+/** A content script has only what it needs to speak with the background, and that is the same everywhere. */
+export const ext: typeof chrome = ENGINE === "safari" && OURS ? withMac(given) : given;
 
 /** The build inside the desktop app's browser. Tests run the source without a build. */
 export const APP_BUILD: boolean = typeof __APP_BUILD__ !== "undefined" && __APP_BUILD__;
 
 // In the desktop app a tab the extension opens itself would be a bare window. Asked of the app
 // (toapp.ts), it's one of the app's tabs, or the vault's screen where the app shows the vault.
-if (APP_BUILD && typeof location !== "undefined" && location.protocol === "chrome-extension:") {
+if (APP_BUILD && OURS) {
   ext.tabs.create = (async (p: chrome.tabs.CreateProperties) => void (await ext.runtime.sendMessage({ t: "app:open", url: p.url }))) as unknown as typeof ext.tabs.create;
   // The panel is hidden, not ended: closed for real, its web view would be gone. The app sees the title.
   if (["/popup.html", "/passkey.html"].includes(location.pathname)) window.close = () => void (document.title = "promptly:close");

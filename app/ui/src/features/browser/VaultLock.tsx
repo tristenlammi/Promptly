@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { create } from "zustand";
 import { ConfirmDialog, type MenuEntry } from "@/components/ui";
+import { isMac } from "@/lib/keys/chords";
 import { web } from "./store";
 
 /** When the vault locks itself, as the Passwords extension keeps it for this computer. */
@@ -60,7 +61,7 @@ export function AskNever() {
       open={asking}
       onOpenChange={(open) => useStore.setState({ asking: open })}
       title="Never lock the vault?"
-      description="It stays open on this computer, also after a restart, until you lock it yourself. Anyone who gets into your Windows account can then see and use your passwords and passkeys."
+      description={`It stays open on this computer, also after a restart, until you lock it yourself. Anyone who gets into your ${isMac ? "Mac" : "Windows"} account can then see and use your passwords and passkeys.`}
       confirmLabel="Never lock"
       onConfirm={() => void choose({ text: "never" })}
     />

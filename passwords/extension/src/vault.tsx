@@ -22,7 +22,7 @@ import { HelloOffer } from "./helloui";
 import { nativeHello } from "./native";
 import { toApp } from "./toapp";
 import { BrowserSyncSettings } from "./syncsettings";
-import { APP_BUILD, ext, type StateOut } from "./rpc";
+import { HELLO, APP_BUILD, ext, type StateOut } from "./rpc";
 
 declare const __ENGINE__: string;
 declare const __TEST_BUILD__: boolean;
@@ -45,7 +45,7 @@ let computer = "";
 function deviceName(): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Vivaldi/.test(ua) ? "Vivaldi" : /OPR\//.test(ua) ? "Opera" : "Chrome";
-  if (APP_BUILD) return computer || "Promptly browser on Windows";
+  if (APP_BUILD) return computer || `Promptly browser on ${/Mac OS/.test(ua) ? "Mac" : "Windows"}`;
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
   return `${browser} extension${os ? ` on ${os}` : ""}`;
 }
@@ -524,6 +524,7 @@ function Root() {
       // Through the desktop app's host, where it's installed and has registered this
       // extension. Otherwise it reports it's not available, and nothing's offered.
       hello: {
+        name: HELLO,
         ...bridge,
         // Turned off by hand, it isn't offered again after the next unlock.
         disable: APP_BUILD ? () => call({ t: "helloSet", on: false }).then(() => call<void>({ t: "helloLater" })) : bridge.disable,

@@ -26,6 +26,9 @@ let beat: ReturnType<typeof setInterval> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let pretendNoRead = false;
 
+/** On a Mac the app does it (mac.ts). */
+const byApp = (ext as unknown as { clipboardByApp?: { write: (text: string) => Promise<boolean>; read: () => Promise<string | null> } }).clipboardByApp;
+
 /** One clipboard job at a time, since Chromium allows one offscreen page. */
 function inOrder<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
@@ -51,6 +54,7 @@ async function viaOffscreen<T>(message: Record<string, unknown>): Promise<T | un
 
 export async function writeClipboard(text: string): Promise<boolean> {
   try {
+    if (__ENGINE__ === "safari") return !!(await byApp?.write(text));
     if (__ENGINE__ === "firefox") {
       await navigator.clipboard.writeText(text);
       return true;
@@ -69,6 +73,7 @@ export async function canCheckClipboard(): Promise<boolean> {
 async function readClipboard(): Promise<string | null> {
   if (!(await canCheckClipboard())) return null;
   try {
+    if (__ENGINE__ === "safari") return (await byApp?.read()) ?? null;
     if (__ENGINE__ === "firefox") return await navigator.clipboard.readText();
     return (await viaOffscreen<{ text: string | null }>({ op: "read" }))?.text ?? null;
   } catch {

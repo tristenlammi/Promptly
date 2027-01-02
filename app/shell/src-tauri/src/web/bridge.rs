@@ -157,6 +157,7 @@ async fn evaluate(v: &tauri::Webview, script: &str) -> Option<Value> {
     r.pointer("/result/value").cloned()
 }
 
+#[cfg(windows)]
 /// Runs a script of the app's own in the page, and waits for what it promises. `None`: there is no
 /// such page, or it went wrong.
 pub async fn run(app: &Space, script: String) -> Option<Value> {

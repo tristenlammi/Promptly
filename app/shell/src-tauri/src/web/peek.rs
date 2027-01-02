@@ -58,6 +58,8 @@ pub fn end(app: &Space, back: bool) {
     };
     if with(app, |i| i.full == Some(gone.id)) {
         with(app, |i| i.full = None);
+        // On a Mac the page's own full screen ends with the page.
+        #[cfg(windows)]
         if let Some(w) = super::window::main(app) {
             let _ = w.set_fullscreen(false);
         }

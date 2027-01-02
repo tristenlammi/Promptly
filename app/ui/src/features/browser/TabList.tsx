@@ -6,6 +6,7 @@ import type { PpWebGroup, PpWebState, PpWebTab } from "@/lib/shell";
 import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { useProject, useProjects, useThreadSummary } from "@/stores";
 import { useProjectsOn } from "@/features/promptly/store";
+import { keyText } from "@/lib/keys/chords";
 import { tie } from "./chat/chats";
 import { inStepHere, sendEntry, useSync } from "./devices";
 import { grab, grabGroup, lineInHand, useDrag, useNaming } from "./drag";
@@ -100,7 +101,7 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
       ) : null}
       <div className="tl" ref={list} data-handle>
         <Lane lines={lines}>
-          <button type="button" className="new" title="New tab (Ctrl+T)" onClick={() => void web("new")}>
+          <button type="button" className="new" title={`New tab (${keyText("mod+t")})`} onClick={() => void web("new")}>
             <Plus className="i" />
             <span>New tab</span>
           </button>
@@ -126,7 +127,7 @@ export function TabList({ state, head }: { state: PpWebState; head?: ReactNode }
           </button>
         ) : null}
         {state.closed && !rail ? (
-          <button type="button" className="ib" title="Open the last closed tab again (Ctrl+Shift+T)" aria-label="Open the last closed tab again" onClick={() => void web("reopen")}>
+          <button type="button" className="ib" title={`Open the last closed tab again (${keyText("mod+shift+t")})`} aria-label="Open the last closed tab again" onClick={() => void web("reopen")}>
             <Undo2 className="i" />
           </button>
         ) : null}
@@ -224,7 +225,7 @@ function useTabMenu(tab: PpWebTab, state: PpWebState): MenuEntry[] {
 /** What is left of the address when there are only icons at the side. */
 function Narrow() {
   return (
-    <button type="button" className="ib seek" title="Search or type an address (Ctrl+L)" aria-label="Search or type an address" onClick={askAddress}>
+    <button type="button" className="ib seek" title={`Search or type an address (${keyText("mod+l")})`} aria-label="Search or type an address" onClick={askAddress}>
       <Search className="i" />
     </button>
   );

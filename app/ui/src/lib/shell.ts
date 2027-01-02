@@ -526,6 +526,8 @@ export type PpSyncCall =
 export interface PpSites {
   /** What no site can ask for, unless it has an answer of its own. */
   never: string[];
+  /** What this computer's web view asks about, where that is not all of them. */
+  kinds?: string[];
   /** The sites that do. `null` while the browser has not been open. */
   sites: { site: string; kind: string; allow: boolean }[] | null;
 }

@@ -11,6 +11,8 @@ use super::{asked, save, tools};
 pub const WORLD: &str = "promptly-page";
 const NAME: &str = "promptlyPage";
 const SCRIPT: &str = include_str!("page.js");
+/// The one script that is in the page's own world.
+const KEYS: &str = include_str!("keys.js");
 
 /// Called before a tab goes anywhere.
 pub fn follow(app: &Space, view: &WKWebView, here: MainThreadMarker, id: u32) {
@@ -29,6 +31,7 @@ pub fn follow(app: &Space, view: &WKWebView, here: MainThreadMarker, id: u32) {
         }
     });
     tools::add_script(view, here, Some(WORLD), SCRIPT, true);
+    tools::add_script(view, here, None, KEYS, false);
 }
 
 /// A site's icon, as the page got it, or else only where it lies.

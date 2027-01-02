@@ -127,7 +127,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
       );
     return (
       <Row zoom={zoom}>
-        <header className={cn("strip tall", at)} style={{ height }} data-handle {...handle}>
+        <header className={cn("strip tall", at, isMac && getShell() && "mac", rail && "slim")} style={{ height }} data-handle {...handle}>
           {at === "left" ? corner : null}
           <div className={cn("over", !corner && "whole")} data-handle>
             {at === "right" || rail ? pick : null}

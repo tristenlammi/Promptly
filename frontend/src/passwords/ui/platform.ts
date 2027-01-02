@@ -20,7 +20,7 @@ export type Platform = {
   /** What's on it now, where that can be read without asking the person. Null: can't tell. */
   readClipboard?: () => Promise<string | null>;
   /** Native extras, where the platform has them. */
-  hello?: { available: () => Promise<boolean>; enable: (secret: Uint8Array) => Promise<void>; unlock: () => Promise<Uint8Array | null>; disable: () => Promise<void> };
+  hello?: { /** What the computer calls it; Windows Hello when it is not said. */ name?: string; available: () => Promise<boolean>; enable: (secret: Uint8Array) => Promise<void>; unlock: () => Promise<Uint8Array | null>; disable: () => Promise<void> };
   backup?: { save: (data: string, name: string) => Promise<string> };
   /** The extension: another of its parts may already be unlocked. */
   restore?: () => Promise<{ secret: Uint8Array; session: string | null } | null>;

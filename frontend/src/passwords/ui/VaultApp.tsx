@@ -198,11 +198,12 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
                   }
                 : undefined
             }
+            helloName={platform.hello?.name}
             hello={
               platform.hello && helloOn
                 ? async () => {
                     const secret = await platform.hello!.unlock();
-                    if (!secret) throw new Error("Windows Hello didn't confirm it's you");
+                    if (!secret) throw new Error(`${platform.hello!.name ?? "Windows Hello"} didn't confirm it's you`);
                     await vault.unlockWithSecret(secret);
                   }
                 : undefined

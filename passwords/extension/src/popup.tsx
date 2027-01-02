@@ -13,7 +13,7 @@ import { hueOf } from "../../../frontend/src/passwords/core/hue";
 import { HelloOffer, helloState, helloUnlock } from "./helloui";
 import { nativeHello, nativeHelloStatus, toB64u } from "./native";
 import { BrowseTab } from "./popup-sync";
-import { APP_BUILD, ext, type Candidate, type FillOutcome, pageHost, type StateOut } from "./rpc";
+import { HANDS_OFF, HELLO, APP_BUILD, ext, type Candidate, type FillOutcome, pageHost, type StateOut } from "./rpc";
 import { toApp } from "./toapp";
 
 declare const __TEST_BUILD__: boolean;
@@ -27,7 +27,7 @@ declare const __ENGINE__: string;
 // pointer, or moved focus with the keyboard, since. "unknown" until the background says,
 // and nothing's clickable then; a few milliseconds, before the rows are drawn.
 const deliberate = deliberateGate(performance.now());
-let carefulness: "open" | "unknown" | "careful" = __ENGINE__ === "firefox" ? "unknown" : "open";
+let carefulness: "open" | "unknown" | "careful" = HANDS_OFF ? "unknown" : "open";
 let onRefused: () => void = () => undefined;
 addEventListener("pointermove", (e) => deliberate.move(e.clientX, e.clientY, performance.now()), true);
 addEventListener("pointerdown", () => deliberate.pointerDown(performance.now()), true);
@@ -262,7 +262,7 @@ function HelloLine({ onDone, onError }: { onDone: () => void; onError: (e: strin
     try {
       if (await helloUnlock()) onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Windows Hello didn't work");
+      onError(err instanceof Error ? err.message : `${HELLO} didn't work`);
     }
   };
   useEffect(() => {
@@ -275,7 +275,7 @@ function HelloLine({ onDone, onError }: { onDone: () => void; onError: (e: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!on) return null;
-  if (APP_BUILD) return <button type="button" className="btn" onClick={() => void inApp()}>Unlock with Windows Hello</button>;
+  if (APP_BUILD) return <button type="button" className="btn" onClick={() => void inApp()}>Unlock with {HELLO}</button>;
   return (
     <button
       type="button"
@@ -289,11 +289,11 @@ function HelloLine({ onDone, onError }: { onDone: () => void; onError: (e: strin
           secret.fill(0);
           onDone();
         } catch (err) {
-          onError(err instanceof Error ? err.message : "Windows Hello didn't work");
+          onError(err instanceof Error ? err.message : `${HELLO} didn't work`);
         }
       }}
     >
-      Use Windows Hello
+      Use {HELLO}
     </button>
   );
 }
@@ -431,7 +431,7 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
       // A test build can be opened in a tab of its own and aimed at another tab.
       const aimed = __TEST_BUILD__ ? Number(new URLSearchParams(location.search).get("tab")) : 0;
       const t = aimed ? await ext.tabs.get(aimed) : (await frontTabs())[0];
-      if (__ENGINE__ === "firefox") {
+      if (HANDS_OFF) {
         // Asked before anything clickable is drawn for this tab.
         carefulness = "unknown";
         onRefused = () => setMessage("That click came as this panel opened, so it didn't count. Click again.");

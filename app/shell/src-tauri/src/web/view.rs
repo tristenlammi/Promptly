@@ -431,8 +431,13 @@ pub fn theme(app: &Space) {
     // One of each profile: the browser's, and Promptly's, which its own apps are open in.
     let ours = with(app, |i| {
         let mut apps = i.book.tabs.iter().filter(|t| t.life != Life::Resting);
+        // On a Mac it is not the profile's but each view's own.
+        if cfg!(target_os = "macos") {
+            return apps.map(|t| label(t.id)).collect();
+        }
         apps.find(|t| Url::parse(&t.url).is_ok_and(|u| is_promptly(app, &u)))
-            .map(|t| label(t.id))
+            .map(|t| vec![label(t.id)])
+            .unwrap_or_default()
     });
     for name in std::iter::once(app.name(super::PANEL)).chain(ours) {
         if let Some(v) = app.get_webview(&name) {

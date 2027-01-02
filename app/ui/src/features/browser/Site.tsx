@@ -4,6 +4,7 @@ import { Button, Popover, Select } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { getShell, shellError, type PpSites, type PpWebTab } from "@/lib/shell";
 import { openAppSettings } from "@/features/promptly/store";
+import { keyText } from "@/lib/keys/chords";
 import { ASKED } from "./permissions";
 import { hostOf, useWebStore, web } from "./store";
 
@@ -109,13 +110,13 @@ export function Zoom() {
   const by = (on?: boolean) => void web("zoom", on === undefined ? {} : { on });
   return (
     <span className="zoom" role="group" aria-label="Size of the pages">
-      <button type="button" title="Smaller (Ctrl+-)" aria-label="Smaller" disabled={now <= 25} onClick={() => by(false)}>
+      <button type="button" title={`Smaller (${keyText("mod+-")})`} aria-label="Smaller" disabled={now <= 25} onClick={() => by(false)}>
         <Minus />
       </button>
-      <button type="button" className="n" title="Back to 100% (Ctrl+0)" aria-label={`${now}%, back to 100%`} disabled={now === 100} onClick={() => by()}>
+      <button type="button" className="n" title={`Back to 100% (${keyText("mod+0")})`} aria-label={`${now}%, back to 100%`} disabled={now === 100} onClick={() => by()}>
         {now}%
       </button>
-      <button type="button" title="Larger (Ctrl++)" aria-label="Larger" disabled={now >= 500} onClick={() => by(true)}>
+      <button type="button" title={`Larger (${keyText("mod+=")})`} aria-label="Larger" disabled={now >= 500} onClick={() => by(true)}>
         <Plus />
       </button>
     </span>
@@ -127,7 +128,7 @@ export function ZoomChip() {
   const now = usePageSize();
   if (now === 100) return null;
   return (
-    <button type="button" className="pc" title="Back to 100% (Ctrl+0)" aria-label={`Shown at ${now}%. Back to 100%`} onClick={() => void web("zoom")}>
+    <button type="button" className="pc" title={`Back to 100% (${keyText("mod+0")})`} aria-label={`Shown at ${now}%. Back to 100%`} onClick={() => void web("zoom")}>
       {now}%
     </button>
   );

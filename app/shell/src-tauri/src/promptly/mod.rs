@@ -779,7 +779,7 @@ fn go(app: &AppHandle, to: Url) {
 }
 
 /// Its web view is of no use any more (`web/alive.rs`): away with it, and `again` for a new one.
-#[cfg_attr(not(has_browser), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub async fn lost(app: &AppHandle, again: bool) {
     let shell = app.state::<Shell>();
     {
