@@ -6,7 +6,7 @@ import { backToJoining } from "../../join/comeBack";
 import { ApiError, OfflineError } from "../core/api";
 import { openPasskeyUnlock, type PasskeyUnlock } from "../core/connections";
 import { MemoryStore } from "../core/store";
-import { strengthOf } from "../core/strength";
+import { strongEnough } from "../core/strength";
 import { VaultClient } from "../core/vault";
 import { useAnswers } from "./answers";
 import { ConnectScreen } from "./Connect";
@@ -18,9 +18,6 @@ import { QrCameraHost } from "./qr";
 import { JoinDevice, LockScreen, LockTile, Unlock } from "./Unlock";
 
 type Phase = "boot" | "signin" | "unavailable" | "onboarding" | "join" | "locked" | "open";
-
-/** "Good": what a vault password has to be before the server may keep a locked Secret Key. */
-const JOIN_STRENGTH = 3;
 
 export function deviceLabel(kind: Platform["kind"]): string {
   const ua = navigator.userAgent;
@@ -34,8 +31,7 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
   const vault = useMemo(() => {
     const v = new VaultClient(platform.api, platform.store, platform.kind);
     v.onRekey = platform.rekeyed;
-    // Its strength is all that guards the copy if a whole server is stolen, so not a fair one.
-    v.strongEnough = async (password) => (await strengthOf(password)).score >= JOIN_STRENGTH;
+    v.strongEnough = strongEnough;
     return v;
   }, [platform]);
   const answers = useAnswers(platform);

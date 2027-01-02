@@ -34,3 +34,9 @@ function load() {
 export async function strengthOf(pw: string, inputs?: string[]): Promise<Strength> {
   return (await load())(pw, inputs);
 }
+
+/** "Good": what a vault password has to be before the server may keep a locked Secret Key. Its
+ *  strength is all that guards that copy if a whole server is stolen, so not a fair one. For
+ *  every `VaultClient` that a vault is made or its password changed with: one without it takes
+ *  no password at all. */
+export const strongEnough = async (password: string): Promise<boolean> => (await strengthOf(password)).score >= 3;

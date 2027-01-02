@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { ApiError, type DeviceRequestOut, VaultApi } from "../../../frontend/src/passwords/core/api";
 import { memoryPin } from "../../../frontend/src/passwords/core/connections";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
+import { strongEnough } from "../../../frontend/src/passwords/core/strength";
 import { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { Button, Callout, errorText, inputClass, Label, Spinner } from "../../../frontend/src/passwords/ui/kit";
 import type { Platform } from "../../../frontend/src/passwords/ui/platform";
@@ -241,6 +242,7 @@ function Root() {
   }
   if (step === "join" && server) {
     const client = new VaultClient(new VaultApi(server, () => null, nativeFetch), store, "windows");
+    client.strongEnough = strongEnough;
     return <JoinDevice vault={client} deviceName={deviceName} onReady={async () => { await client.lock(); await reload(); }} />;
   }
   if (!platform || !server) return null;

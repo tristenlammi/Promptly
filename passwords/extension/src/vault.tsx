@@ -11,6 +11,7 @@ import { ToggleRow } from "../../../frontend/src/components/shared/Toggle";
 import { VaultApi } from "../../../frontend/src/passwords/core/api";
 import { b64u, fromB64u } from "../../../frontend/src/passwords/core/bytes";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
+import { strongEnough } from "../../../frontend/src/passwords/core/strength";
 import { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { Button, Callout, errorText, inputClass, Label, Spinner } from "../../../frontend/src/passwords/ui/kit";
 import type { Platform } from "../../../frontend/src/passwords/ui/platform";
@@ -606,6 +607,7 @@ function Root() {
   }
   if (step === "noaccount" && connected && APP_BUILD) {
     const client = new VaultClient(new VaultApi(connected.server, () => connected.token), store, engine);
+    client.strongEnough = strongEnough;
     return <Onboarding vault={client} username="you" preview={state.preview} serverUrl={connected.server} onDone={async (password) => {
       await client.lock();
       await call({ t: "unlock", password }).catch(() => undefined);
@@ -623,6 +625,7 @@ function Root() {
   }
   if (step === "join" && connected) {
     const client = new VaultClient(new VaultApi(connected.server, () => connected.token), store, engine);
+    client.strongEnough = strongEnough;
     return <JoinDevice vault={client} deviceName={deviceName()} kind={engine} baseUrl={connected.server} onReady={async (password) => {
       await client.lock();
       // They've just typed it: the background opens with it too, rather than asking again.
