@@ -166,7 +166,7 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
                 </button>
                 <a className="pw-line" href="/apps/install" target="_blank" rel="noopener noreferrer">
                   <MonitorSmartphone className="mr-3 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
-                  <span className="pw-line-words"><span className="font-medium">Get Promptly for Windows and Android</span><span className="pw-line-label">They fill your passwords in for you</span></span>
+                  <span className="pw-line-words"><span className="font-medium">Get Promptly for your devices</span><span className="pw-line-label">They fill your passwords in for you</span></span>
                 </a>
                 <button type="button" className="pw-line" onClick={() => onDone(fields.password, "promptly")}>
                   <KeyRound className="mr-3 h-5 w-5 shrink-0 text-[var(--text-muted)]" />

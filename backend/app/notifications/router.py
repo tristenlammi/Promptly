@@ -529,6 +529,7 @@ async def _desktop_row(db: AsyncSession, user: User, device: str) -> PushSubscri
 
 @router.post("/desktop", response_model=SubscriptionSummary, status_code=status.HTTP_201_CREATED)
 async def register_desktop(
+    request: Request,
     payload: DesktopDevice,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -540,14 +541,15 @@ async def register_desktop(
     from app.notifications import devices
 
     row = await _desktop_row(db, user, payload.device)
+    mac = "Mac OS X" in (request.headers.get("user-agent") or "")
     if row is None:
         row = PushSubscription(
             user_id=user.id,
             endpoint=devices.desktop_endpoint(payload.device),
             p256dh="-",
             auth="-",
-            user_agent="PromptlyDesktop (Windows)",
-            label="Promptly for Windows",
+            user_agent=f"PromptlyDesktop ({'Mac OS X' if mac else 'Windows'})",
+            label=f"Promptly for {'Mac' if mac else 'Windows'}",
             enabled=True,
             last_used_at=datetime.now(timezone.utc),
         )

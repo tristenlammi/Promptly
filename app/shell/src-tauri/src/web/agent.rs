@@ -538,19 +538,31 @@ fn trouble(app: &Space, id: u32) -> Option<String> {
 
 /// Waits until the page is there and nothing on it has changed for a moment.
 async fn settled(app: &Space, id: u32, v: &Webview) {
-    rest(v, || {
-        with(app, |i| i.book.get(id).is_some_and(|t| t.loading))
+    rest(v, |blank| {
+        with(app, |i| {
+            i.book.get(id).is_some_and(|t| {
+                // The page before the first one, which is on its way even if nothing says so yet.
+                let first = blank && t.url.starts_with("http") && t.trouble.is_none();
+                t.loading || first
+            })
+        })
     })
     .await;
 }
 
-/// The same for any web view. `loading`: whether the engine says that it is.
-pub(super) async fn rest(v: &Webview, loading: impl Fn() -> bool) {
+/// The same for any web view. `loading`: whether the engine says that it is. It is told whether the
+/// web view has only the empty page yet that it began with.
+pub(super) async fn rest(v: &Webview, loading: impl Fn(bool) -> bool) {
     let until = Instant::now() + SETTLES;
     let mut early = 0;
     while Instant::now() < until {
-        let loading = loading();
         let q = driver(v, "quiet", &Value::Null).await.unwrap_or_default();
+        let blank = q["blank"] == json!(true);
+        let loading = loading(blank);
+        if blank && loading {
+            tokio::time::sleep(Duration::from_millis(180)).await;
+            continue;
+        }
         let still = q["still"].as_f64().unwrap_or(0.0);
         // Some pages never stop loading, and some never stop moving.
         early += u32::from(q["ready"] == json!(true));

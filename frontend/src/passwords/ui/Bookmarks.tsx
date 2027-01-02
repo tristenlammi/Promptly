@@ -91,7 +91,7 @@ export function BookmarksScreen() {
     <Page title="Bookmarks" parent="settings/tools" testId="bookmarks-screen" sub="Locked in your vault, so your server can't read them.">
       {platform.bookmarkControls ?? (
         <Callout>
-          <span data-testid="bookmarks-get-extension">Promptly for Windows keeps these the same as the bookmarks in its browser. This page shows what's there.</span>
+          <span data-testid="bookmarks-get-extension">Promptly for Windows and Mac keeps these the same as the bookmarks in its browser. This page shows what's there.</span>
         </Callout>
       )}
       {links.length > 0 && <input aria-label="Search bookmarks" placeholder="Find a bookmark" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} />}

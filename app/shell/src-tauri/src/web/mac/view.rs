@@ -233,8 +233,14 @@ impl Follows for Tab {
 
     /// A pinned tab stays on its site: what leads elsewhere opens in a tab of its own. So does
     /// one of the Promptly apps, whose profile is not for the rest of the web.
-    fn goes(&self, _: &WKWebView, to: &Url, way: &Way) -> bool {
+    fn goes(&self, view: &WKWebView, to: &Url, way: &Way) -> bool {
         let (app, id) = (&self.app, self.id);
+        if trouble::no_port(to) {
+            // SAFETY: on the main thread, where web views live.
+            let held = unsafe { view.backForwardList().currentItem() }.is_some();
+            trouble::no_way(app, id, to, held);
+            return false;
+        }
         let pin = with(app, |i| {
             i.book.get(id).and_then(|t| match &t.home {
                 Some(home) if t.pinned => Some((home.clone(), t.url.clone())),

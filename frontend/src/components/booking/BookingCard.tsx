@@ -352,7 +352,7 @@ function NoComputer({ run, act, busy, q }: Part & { q: BookingQuestion }) {
       <p className="bk-note">
         {q.computer
           ? `${q.computer} is on. In Promptly there, open Settings, then General, and turn on "Book appointments from this computer".`
-          : 'Turn it on and open Promptly for Windows. Booking is turned on there in Settings, under General: "Book appointments from this computer".'}{" "}
+          : 'Turn it on and open Promptly on it. Booking is turned on there in Settings, under General: "Book appointments from this computer".'}{" "}
         It then begins by itself.
       </p>
       <Acts>

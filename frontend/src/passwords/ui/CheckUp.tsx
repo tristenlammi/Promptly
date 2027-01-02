@@ -184,7 +184,7 @@ function PasskeySheet({ item, onClose }: { item: Item; onClose: () => void }) {
     <Modal title={`A passkey for ${item.body.title}`} onClose={onClose}>
       <div className="grid gap-4">
         <p>Open the site, sign in as you do now, and choose “Add a passkey” in its security settings. Promptly offers to keep it.</p>
-        <p className="ui-small">That works on your phone and in Promptly for Windows.</p>
+        <p className="ui-small">That works on your phone and in Promptly for Windows and Mac.</p>
         {href && <a className="ui-btn" data-variant="primary" data-block="" href={href} target="_blank" rel="noopener noreferrer">Open {item.body.title}</a>}
       </div>
     </Modal>

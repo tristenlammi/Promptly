@@ -478,6 +478,7 @@ const parts = {
       type("anna");
       code(48);
       type("open");
+      await sleep(500);
       code(36);
       await t;
       await until("the room", async () => (await tab(await active())).title === "Let in");
@@ -651,7 +652,7 @@ const parts = {
       return r.r;
     };
     await check("the person signs in to Promptly", async () => {
-      const v = await until("Promptly's page", async () => (await views()).find((v) => v.url.startsWith(`http://localhost:${HOME}`)), 30);
+      const v = await until("Promptly's page", async () => (await views()).find((v) => v.name === "promptly" && v.url.startsWith(`http://localhost:${HOME}`)), 30);
       const r = await js(v.name, `fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(${JSON.stringify(person)}) }).then((r) => r.status)`);
       must(r === 200, `sign in: ${r}`);
       await js(v.name, "(setTimeout(() => location.reload(), 50), true)");

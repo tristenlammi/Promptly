@@ -28,7 +28,7 @@ use tauri::Webview;
 use url::Url;
 
 use super::super::{close_tab, open_tab, passwords, select, view, with, Space};
-use super::{asked, made, on_main, place, text, Held};
+use super::{asked, asked_here, made, on_main, place, setting, tab, text, Answer, Held};
 
 /// Whether this Mac's WebKit has them.
 pub fn there() -> bool {
@@ -722,6 +722,51 @@ impl What {
             WKWebExtension::extensionWithResourceBaseURL_completionHandler(&at, &read, here);
         }
     }
+}
+
+thread_local! {
+    static TRIED: RefCell<Option<Retained<WKWebView>>> = const { RefCell::new(None) };
+}
+
+/// Tells whether a page that nobody sees had something stopped.
+struct Tries(Answer<bool>);
+
+impl tab::Follows for Tries {
+    fn stopped(&self, _: &str) {
+        self.0.is(true);
+    }
+    fn ends(&self, _: u64, _: i32, _: bool) {
+        self.0.is(false);
+    }
+    fn may_speak(&self) -> bool {
+        false
+    }
+}
+
+/// Whether the ad blocker stops anything yet. The engine makes its own of the rules, which takes
+/// a while the first time, and does not say when it is done. So a page is made that asks for
+/// something from the lists. It is asked of a name that no computer can have: nothing is sent.
+pub async fn stops(app: &Space) -> bool {
+    let at = app.clone();
+    let said = asked_here(app, 5, move |here, answer| {
+        // SAFETY: on the main thread, with values of the kinds these take.
+        unsafe {
+            let view = WKWebView::initWithFrame_configuration(
+                WKWebView::alloc(here),
+                NSRect::ZERO,
+                &setting(&at, here),
+            );
+            tab::follow(&view, here, Tries(answer));
+            view.loadHTMLString_baseURL(
+                &text("<script src=\"https://promptly.invalid/pogoadkit.js\"></script>"),
+                NSURL::URLWithString(&text("https://promptly.invalid/")).as_deref(),
+            );
+            TRIED.set(Some(view));
+        }
+    })
+    .await;
+    on_main(app, |_| TRIED.set(None));
+    said == Some(true)
 }
 
 /// Takes it out again. What it keeps stays.

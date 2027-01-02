@@ -63,7 +63,7 @@ pub(super) async fn settled(app: &AppHandle, id: u32, v: &Webview) {
     while with(app, |n| n.tab(id).is_some_and(|t| t.going)) && Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    rest(v, || with(app, |n| n.tab(id).is_some_and(|t| t.loading))).await;
+    rest(v, |_| with(app, |n| n.tab(id).is_some_and(|t| t.loading))).await;
 }
 
 /// Once the person has taken the window over, it is theirs until they give it back.

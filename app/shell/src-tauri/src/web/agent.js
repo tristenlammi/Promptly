@@ -768,7 +768,7 @@
     /** For how long nothing has changed, and whether the page is there. */
     quiet: () => {
       watch(document);
-      return { still: performance.now() - changedAt, ready: document.readyState !== "loading" };
+      return { still: performance.now() - changedAt, ready: document.readyState !== "loading", blank: location.href === "about:blank" };
     },
     has: (words) => clean(document.body?.innerText).toLowerCase().includes(clean(words).toLowerCase()),
   };

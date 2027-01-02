@@ -65,6 +65,9 @@ struct Profile {
     id: Option<String>,
     /// How often its page was needed.
     used: u64,
+    /// How often it was waited for.
+    #[cfg(target_os = "macos")]
+    waits: u64,
     /// Windows asked for without a click, until the shell is asked to open them.
     unasked: Vec<(u32, String)>,
     /// The ones that were stopped: by tab, on which page, and where they led.
@@ -315,6 +318,8 @@ async fn settle(app: &Space) {
     });
     tell(app);
     match load(app, on).await {
+        #[cfg(target_os = "macos")]
+        Ok(_) if on && now(app, |p| p.stage) == Stage::Starting => soon(app),
         Ok(new) => {
             now(app, |p| {
                 p.stage = if on { Stage::Ready } else { Stage::Off }
@@ -330,6 +335,46 @@ async fn settle(app: &Space) {
             tell(app);
         }
     }
+}
+
+/// On a Mac it is ready when it really stops something, which is not at once (`extend::stops`).
+/// The pages that were loaded meanwhile are loaded again.
+#[cfg(target_os = "macos")]
+fn soon(app: &Space) {
+    /// Lists can be chosen that do not have what is asked for.
+    const MOST: Duration = Duration::from_secs(90);
+    let mine = now(app, |p| {
+        p.waits += 1;
+        p.waits
+    });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let began = std::time::Instant::now();
+        let mut late = false;
+        while !super::mac::extend::stops(&app).await && began.elapsed() < MOST {
+            late = true;
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+        tracing::info!(
+            late,
+            ms = began.elapsed().as_millis() as u64,
+            "adverts are stopped"
+        );
+        // Turned off meanwhile, or begun again.
+        let still = now(&app, |p| {
+            let still = p.waits == mine && p.stage == Stage::Starting;
+            if still {
+                p.stage = Stage::Ready;
+            }
+            still
+        });
+        if still {
+            tell(&app);
+            if late {
+                again(&app).await;
+            }
+        }
+    });
 }
 
 /// Says whether it is new to the pages that are open.

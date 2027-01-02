@@ -115,7 +115,7 @@ export function BrowserSyncScreen() {
         </p>
       ) : (
         <Callout>
-          <span data-testid="browser-sync-get-extension">Promptly for Windows shares its browser's tabs, history and reading list, if you turn that on there. This page shows what's there.</span>
+          <span data-testid="browser-sync-get-extension">Promptly for Windows and Mac shares its browser's tabs, history and reading list, if you turn that on there. This page shows what's there.</span>
         </Callout>
       )}
       {error && <Callout kind="danger">{error}</Callout>}
@@ -162,7 +162,7 @@ export function BrowserSyncScreen() {
       <section data-testid="reading-list" className="flex flex-col gap-2">
         <h2 className="pw-h3 !pb-0">Reading list</h2>
         {readingShown.length === 0 ? (
-          <p className="ui-small px-1">{query ? "Nothing on your reading list matches that." : "Nothing saved for later. In Promptly for Windows, choose Save for later."}</p>
+          <p className="ui-small px-1">{query ? "Nothing on your reading list matches that." : "Nothing saved for later. In Promptly for Windows or Mac, choose Save for later."}</p>
         ) : (
           <ul className="ui-list">
             {[...readingShown].sort((a, b) => Number(a.read) - Number(b.read) || b.added - a.added).map((e) => (

@@ -201,6 +201,17 @@ pub fn ended(
     with(app, |i| i.tried.remove(&id));
     let held = held(blank);
     let status = (kind == "http").then_some(http);
+    tells(app, id, (kind, why, status), to, held);
+}
+
+/// The app's page shows in the tab what went wrong.
+fn tells(
+    app: &Space,
+    id: u32,
+    (kind, why, status): (&'static str, Option<&'static str>, Option<i32>),
+    to: Option<String>,
+    held: bool,
+) {
     change(app, id, |t| {
         t.loading = false;
         // Tried again: the page under it is still the same.
@@ -219,6 +230,28 @@ pub fn ended(
             title,
         });
     });
+}
+
+/// Whether it is on a port that no browser goes to, since something else than sites is there. WebKit
+/// shows an empty page then and says nothing; Chromium says that it does not get there. The list is
+/// the one of the Fetch standard.
+#[cfg(any(target_os = "macos", test))]
+pub fn no_port(to: &Url) -> bool {
+    const NONE: [u16; 83] = [
+        0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95,
+        101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179,
+        389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601,
+        636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566,
+        6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+    ];
+    to.scheme().starts_with("http") && to.port().is_some_and(|p| NONE.contains(&p))
+}
+
+/// A page on such a port was asked for.
+#[cfg(target_os = "macos")]
+pub fn no_way(app: &Space, id: u32, to: &Url, held: bool) {
+    with(app, |i| i.going.remove(&id));
+    tells(app, id, ("refused", None, None), Some(to.to_string()), held);
 }
 
 /// The process of its page ended by itself.
@@ -614,6 +647,17 @@ mod tests {
         assert_eq!(kind_of(2, 0), Some(("unsafe", Some("expired"))));
         assert_eq!(kind_of(0, 503), Some(("http", None)));
         assert_eq!(kind_of(0, 0), Some(("refused", None)));
+    }
+
+    #[test]
+    fn a_port_that_is_not_for_sites() {
+        let no = |u: &str| no_port(&Url::parse(u).unwrap());
+        assert!(
+            no("http://one.test:9/") && no("https://a.org:6000/x") && no("http://a.org:10080/")
+        );
+        assert!(
+            !no("http://a.org/") && !no("http://192.168.1.5:8081/") && !no("https://a.org:8443/")
+        );
     }
 
     #[test]

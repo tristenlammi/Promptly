@@ -102,6 +102,16 @@ async def test_turning_it_on_makes_a_device_that_is_on(client, db):
     assert [d["id"] for d in listed] == [row["id"]]
 
 
+async def test_it_is_called_after_the_computer_it_is_on(client, db):
+    u = await mk_user(db, "moe")
+    at = {"Mac": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Windows": "Mozilla/5.0 (Windows NT 10.0; Win64)"}
+    for name, agent in at.items():
+        r = await client.post(
+            "/api/notifications/desktop", headers={**H(u), "User-Agent": agent}, json={"device": new_device()}
+        )
+        assert r.json()["label"] == f"Promptly for {name}"
+
+
 async def test_doing_it_again_keeps_the_row_and_a_switch_its_owner_turned_off(client, db):
     u = await mk_user(db, "bea")
     device = new_device()

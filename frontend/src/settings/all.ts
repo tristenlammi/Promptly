@@ -126,7 +126,7 @@ export const SECTIONS: SectionDef[] = [
     name: "Browser",
     icon: AppWindow,
     words: "web tabs windows",
-    pages: [{ id: "", name: "Browser", settings: [["browser-own", "The browser's settings", "ad blocker shield history bookmarks tabs sites"], ["browser-default", "Get Promptly for Windows", "download install"]] }],
+    pages: [{ id: "", name: "Browser", settings: [["browser-own", "The browser's settings", "ad blocker shield history bookmarks tabs sites"], ["browser-default", "Get Promptly for your computer", "download install windows mac"]] }],
   },
   {
     id: "projects",

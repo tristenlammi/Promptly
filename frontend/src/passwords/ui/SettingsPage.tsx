@@ -319,7 +319,7 @@ function FillingPage() {
   const { platform } = useVault();
   return (
     <Page title="Filling and this browser" parent="settings">
-      {!platform.fillControls && !platform.browserSyncControls && <Callout>Promptly for Windows and Android fill your passwords in for you. Those settings are there.</Callout>}
+      {!platform.fillControls && !platform.browserSyncControls && <Callout>Promptly for Windows, Mac and Android fill your passwords in for you. Those settings are there.</Callout>}
       {platform.fillControls && <Group title="Filling">{platform.fillControls}</Group>}
       {platform.browserSyncControls && <Group title="This browser">{platform.browserSyncControls}</Group>}
     </Page>
@@ -581,10 +581,10 @@ function DevicesPage() {
           ))}
         </ul>
       ) : (
-        <Callout>Promptly for Windows and Android show here once they're connected. This browser doesn't need adding.</Callout>
+        <Callout>Promptly for Windows, Mac and Android show here once they're connected. This browser doesn't need adding.</Callout>
       )}
       <p className="ui-small px-1">
-        Get Promptly for Windows and Android on <a className="underline" href={`${platform.baseUrl}/apps/install`} target="_blank" rel="noopener noreferrer">your server's Install page</a>. They fill your passwords in for you.
+        Get Promptly for Windows, Mac and Android on <a className="underline" href={`${platform.baseUrl}/apps/install`} target="_blank" rel="noopener noreferrer">your server's Install page</a>. They fill your passwords in for you.
       </p>
       <Group title="New devices">
         <JoinPanel />
