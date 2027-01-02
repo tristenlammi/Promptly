@@ -1,6 +1,7 @@
 // The mouse itself, for `mac-use.sh` and `mac-browse.mjs`: click <x> <y>, cmd-click, right or
 // move with the same, or drag <x> <y> <to x> <to y>. `allow` says yes where the system itself asks
-// something in the middle of the screen, and tells what it was.
+// something in the middle of the screen, and tells what it was. `colour <picture> <across> <down>`
+// tells what is in a picture there, in shares of its width and height.
 ObjC.import("CoreGraphics");
 ObjC.import("Foundation");
 function asked() {
@@ -16,7 +17,14 @@ function run([what, ...at]) {
     delay(0.4);
     return JSON.stringify(box);
   }
+  if (what === "screen") return JSON.stringify([$.CGDisplayPixelsWide($.CGMainDisplayID()), $.CGDisplayPixelsHigh($.CGMainDisplayID())]);
   if (what === "windows") return JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0))).map((w) => [w.kCGWindowOwnerName, w.kCGWindowLayer, w.kCGWindowBounds.Width, w.kCGWindowBounds.Height]));
+  if (what === "colour") {
+    ObjC.import("AppKit");
+    const its = $.NSBitmapImageRep.imageRepWithData($.NSData.dataWithContentsOfFile(at[0]));
+    const c = its.colorAtXY(Math.round(its.pixelsWide * at[1]), Math.round(its.pixelsHigh * at[2])).colorUsingColorSpace($.NSColorSpace.sRGBColorSpace);
+    return JSON.stringify([c.redComponent, c.greenComponent, c.blueComponent].map((n) => Math.round(n * 255)));
+  }
   const [x, y, tox, toy] = at.map(Number);
   const right = what === "right";
   const send = (kind, px, py) => {

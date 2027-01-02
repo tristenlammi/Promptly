@@ -18,7 +18,7 @@ import { pickedEntries } from "./Picked";
 import { ShieldButton } from "./Shield";
 import { SiteButton, Zoom, ZoomChip } from "./Site";
 import { startTurn, TurnButton } from "./Turn";
-import { flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
+import { addressOf, flat, hostOf, openPrivate, star, useWebStore, web } from "./store";
 import { loadLock, lockEntries, useLock } from "./VaultLock";
 
 /** Moves the window by an empty part of the top row or of the tabs; twice makes it as large as the screen. */
@@ -110,17 +110,17 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
     if (first.current === asked) return;
     first.current = asked;
     window.focus();
-    setTyped((had) => had ?? useWebStore.getState().state?.tabs.find((t) => t.id === id)?.url ?? "");
+    setTyped((had) => had ?? addressOf(useWebStore.getState().state?.tabs.find((t) => t.id === id)));
   }, [asked, id]);
   const vault = state.panel === "vault";
-  const url = vault ? "" : (tab?.url ?? "");
+  const url = vault ? "" : addressOf(tab);
   const host = hostOf(url);
   const from = host ? url.indexOf(host) + host.length : 0;
   const site = state.panel === "site";
   return (
     <div ref={whole} className={cn("addr", typed !== null && "typing")}>
       {host && typed === null ? (
-        <SiteButton tab={tab!} />
+        <SiteButton tab={{ ...tab!, url }} />
       ) : (
         <span className="site">{vault ? <KeyRound className="i" /> : <Search className="i" />}</span>
       )}

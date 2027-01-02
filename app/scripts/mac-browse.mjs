@@ -194,6 +194,22 @@ const pic = (name) => {
     execFileSync("screencapture", ["-x", join(seen, `${name}.png`)], { timeout: 10_000 });
   } catch {}
 };
+const mouse = (...args) => execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), ...args.map(String)], { timeout: 20_000, encoding: "utf8" }).trim();
+/** Whether a view can be seen, and not only works: another may lie over it. It is painted green for
+ *  a moment, and looked for on the screen. */
+async function inSight(on) {
+  await js(on, `(() => { const d = document.createElement("div"); d.id = "in-sight"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgb(0,255,0)"; document.documentElement.append(d); return 1 })()`);
+  await sleep(500);
+  pic("in-sight");
+  const v = (await views()).find((v) => v.name === on);
+  const [wide, high] = JSON.parse(mouse("screen"));
+  const at = [0.15, 0.5, 0.85].map((part) => {
+    const [x, y] = [0, 1].map((i) => (v.corner[i] + v.at[i] + v.size[i] * (i ? 0.5 : part)) / v.scale);
+    return JSON.parse(mouse("colour", join(seen, "in-sight.png"), x / wide, y / high));
+  });
+  await js(on, `document.getElementById("in-sight")?.remove() ?? 1`);
+  must(at.every(([r, g, b]) => g > 180 && r < 150 && b < 150), `${on} can't be seen: ${JSON.stringify(at)}`);
+}
 /** Presses the middle of what a selector finds in a view, with the real mouse. */
 async function click(on, selector, how = "click") {
   const at = await js(on, `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2] })()`);
@@ -383,6 +399,7 @@ const parts = {
       await until("it", async () => (await state()).peek?.title === "Next");
       await sleep(900);
       pic("peek");
+      await inSight(view((await state()).peek.id));
       await web("peek-end");
       await until("its end", async () => !(await state()).peek);
     });
@@ -481,7 +498,9 @@ const parts = {
       await sleep(500);
       pic("trouble");
       await web("go", { id, text: "http://one.test:9/" });
-      await until("the same for a port no browser goes to", async () => (await tab(id)).url.includes(":9/") && (await tab(id)).trouble);
+      await until("the same for a port no browser goes to", async () => (await tab(id)).trouble?.url.includes(":9/"));
+      const shown = await js("main", "document.querySelector('.addr .u').textContent");
+      must(shown.includes("one.test"), `the address bar has: ${shown}`);
       return t;
     });
     await check("a certificate that does not hold", async () => {
@@ -677,6 +696,7 @@ const parts = {
       await until("the login", () => js(on, `!!document.querySelector('button[aria-label^="Fill"]')`), 20);
       await sleep(700);
       pic("panel-login");
+      await inSight(on);
       await click(on, 'button[aria-label^="Fill"]');
       const id = await active();
       await until("the password", () => js(view(id), "document.querySelector('#pass').value === 'open-Sesame-9' && document.querySelector('#user').value === 'anna'"));
@@ -736,6 +756,7 @@ const parts = {
       const says = await until("its words", async () => (await text(on)).trim());
       await sleep(1200);
       pic("passkey");
+      await inSight(on);
       console.log("  says:", JSON.stringify(says.slice(0, 300)));
       await click(on, "button.primary, button.btn-primary");
       const made = await until("passkey", () => js(view(id), "window.made"), 20);

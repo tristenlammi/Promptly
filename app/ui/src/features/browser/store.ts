@@ -165,6 +165,10 @@ export const hostOf = (url: string | undefined): string => {
   }
 };
 
+/** What the address bar shows of a tab: where it was sent, also when that page did not come. On a
+ *  Mac the engine still gives the address of the page before it then. */
+export const addressOf = (tab: PpWebTab | null | undefined): string => tab?.trouble?.url ?? tab?.url ?? "";
+
 /** What a site's icon is kept under (`site_of` in the shell): on a home server every port is a
  *  site of its own. */
 export const siteOf = (url: string | undefined): string => {

@@ -4,16 +4,17 @@
 //! are. A Mac has no windows cut to shape for that: instead a click is asked where it belongs
 //! (`hitTest:`), and one that is not on what the page draws goes on to what lies under it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use objc2::ffi;
+use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
-use objc2::{msg_send, sel, MainThreadMarker};
+use objc2::{class, msg_send, sel, MainThreadMarker};
 use objc2_app_kit::{NSView, NSWindowOrderingMode};
-use objc2_core_foundation::CGRect;
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNumber, NSPoint, NSString};
 use objc2_web_kit::WKWebView;
 use tauri::{Manager, Webview};
@@ -34,8 +35,6 @@ struct How {
 thread_local! {
     /// By the address of the web view. Only asked about, never followed.
     static ALL: RefCell<HashMap<usize, How>> = RefCell::default();
-    /// The one that stays above all others, the app's page too, by its address as well.
-    static ABOVE: Cell<usize> = const { Cell::new(0) };
 }
 
 fn how(view: &WKWebView, f: impl FnOnce(&mut How)) {
@@ -118,27 +117,20 @@ fn order(view: &WKWebView, top: bool) {
         let Some(parent) = view.superview() else {
             return;
         };
-        let is = |v: &NSView, at: usize| std::ptr::from_ref(v) as usize == at;
-        let own = std::ptr::from_ref(view) as usize;
-        let kept = Some(ABOVE.get()).filter(|at| *at != own && *at != 0);
-        let all = parent.subviews().to_vec();
-        let kept = kept.filter(|_| top);
-        let kept = kept.and_then(|at| all.iter().find(|v| is(v, at)).cloned());
-        let mut others = all.iter().filter(|v| kept.as_ref() != Some(v));
+        let all = parent.subviews();
         let last = match top {
-            true => others.next_back(),
-            false => others.next(),
+            true => all.lastObject(),
+            false => all.firstObject(),
         };
-        let under = kept.is_none() || all.last() == kept.as_ref();
-        if under && last.is_some_and(|l| is(l, own)) {
+        if last.is_some_and(|l| std::ptr::eq(&*l, std::ptr::from_ref(view).cast::<NSView>())) {
             return;
         }
-        let place = match top && kept.is_none() {
+        let place = match top {
             true => NSWindowOrderingMode::Above,
             false => NSWindowOrderingMode::Below,
         };
         let first = view.window().and_then(|w| w.firstResponder());
-        parent.addSubview_positioned_relativeTo(view, place, kept.as_deref());
+        parent.addSubview_positioned_relativeTo(view, place, None);
         if let (Some(w), Some(first)) = (view.window(), first) {
             if w.firstResponder().is_none_or(|now| now != first) {
                 w.makeFirstResponder(Some(&first));
@@ -156,24 +148,13 @@ pub fn raise(view: &Webview, round: Option<[i32; 3]>) {
         view.setWantsLayer(true);
         // SAFETY: the layer of a view that has one, with a number and a yes or no.
         unsafe {
-            let layer: Option<objc2::rc::Retained<AnyObject>> = msg_send![view, layer];
+            let layer: Option<Retained<AnyObject>> = msg_send![view, layer];
             if let Some(layer) = layer {
                 let _: () = msg_send![&layer, setCornerRadius: r];
                 let _: () = msg_send![&layer, setMasksToBounds: r > 0.0];
             }
         }
         order(view, true);
-    });
-}
-
-/// Whether a web view stays above all others from now on, the app's page too. That one draws a
-/// card where the small window of the vault lies, and has no hole to see it through.
-pub fn keep_above(view: &Webview, on: bool) {
-    native(view, move |view, _| {
-        let own = std::ptr::from_ref(view) as usize;
-        if on || ABOVE.get() == own {
-            ABOVE.set(if on { own } else { 0 });
-        }
     });
 }
 
@@ -204,6 +185,42 @@ pub fn set(page: &Webview, on_top: bool, own: Option<Vec<Area>>) {
         how(view, |h| h.own = own);
         see_through(view, on_top, here);
         order(view, on_top);
+    });
+}
+
+/// Cuts the app's page to `own`, as it is on Windows, or leaves it whole. Only for what lies in a
+/// card that the page draws (the vault's small window, a page that is looked at): the card would
+/// hide it. What is cut off is lost also of a shadow, so it is not always cut.
+pub fn cut(page: &Webview, own: Option<Vec<Area>>) {
+    native(page, move |view, _| {
+        let by = view.window().map_or(2.0, |w| w.backingScaleFactor());
+        let (wide, high) = (view.bounds().size.width, view.bounds().size.height);
+        // SAFETY: on the main thread, with the layer of a view that is there.
+        unsafe {
+            view.setWantsLayer(true);
+            let layer: Option<Retained<AnyObject>> = msg_send![view, layer];
+            let Some(layer) = layer else { return };
+            let mask: Option<Retained<AnyObject>> = own.map(|all| {
+                let mask: Retained<AnyObject> = msg_send![class!(CAShapeLayer), layer];
+                // Layers count from below, unless the view has them counting from above.
+                let above: bool = msg_send![&layer, contentsAreFlipped];
+                let path = objc2_app_kit::NSBezierPath::bezierPath();
+                for [l, t, r, b] in all.into_iter().map(|a| a.map(|n| f64::from(n) / by)) {
+                    // Until the page has said where things lie in a window that grew.
+                    let r = if r >= wide - 1.0 { r + 4000.0 } else { r };
+                    let b = if b >= high - 1.0 { b + 4000.0 } else { b };
+                    let y = if above { t } else { high - b };
+                    let at = CGRect::new(CGPoint::new(l, y), CGSize::new(r - l, b - t));
+                    path.appendBezierPathWithRect(at);
+                }
+                let _: () = msg_send![&mask, setPath: &*path.CGPath()];
+                mask
+            });
+            let _: () = msg_send![class!(CATransaction), begin];
+            let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+            let _: () = msg_send![&layer, setMask: mask.as_deref()];
+            let _: () = msg_send![class!(CATransaction), commit];
+        }
     });
 }
 

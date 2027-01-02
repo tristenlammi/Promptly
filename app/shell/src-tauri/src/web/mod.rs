@@ -684,8 +684,6 @@ fn arrange(app: &Space) {
                     let asks = cfg!(target_os = "macos") && i.panel.as_deref() == Some("passkey");
                     i.showing && (asks || i.panel.as_deref() == Some("site"))
                 });
-                #[cfg(target_os = "macos")]
-                stack::keep_above(&v, small);
                 let r = (12.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
                 stack::raise(&v, small.then_some([p.w, p.h, r]));
             } else if with(app, |i| i.lies_new(p)) {
@@ -705,10 +703,6 @@ fn arrange(app: &Space) {
             continue;
         }
         if let Some(v) = view(id) {
-            #[cfg(target_os = "macos")]
-            if id == 0 {
-                stack::keep_above(&v, false);
-            }
             let _ = v.hide();
         }
     }
@@ -722,6 +716,15 @@ fn arrange(app: &Space) {
     {
         if let Some(page) = window::page(app) {
             stack::set(&page, new.0, new.1.clone());
+            #[cfg(target_os = "macos")]
+            {
+                let card = with(app, |i| {
+                    let looks = (i.book.peek.as_ref()).is_some_and(|p| i.visible.contains(&p.id));
+                    let small = matches!(i.panel.as_deref(), Some("site" | "passkey"));
+                    looks || (small && i.visible.contains(&0))
+                });
+                stack::cut(&page, new.1.clone().filter(|_| new.0 && card));
+            }
         }
         with(app, |i| i.stacked = Some(new));
     }
@@ -1612,8 +1615,6 @@ fn close_views(app: &Space) {
         drop_view(app, id);
     }
     for v in [app.panel(), app.bridge()].into_iter().flatten() {
-        #[cfg(target_os = "macos")]
-        stack::keep_above(&v, false);
         let _ = v.close();
     }
     with(app, |i| i.visible.clear());
