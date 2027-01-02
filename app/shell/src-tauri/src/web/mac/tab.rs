@@ -761,9 +761,16 @@ impl Delegate {
     }
 }
 
+/// Of the page that is there. `URL` is the next one's already while that is only asked for, before
+/// anything says that a load began: taken for a move on the same page, neither was in the history.
 pub fn address(view: &WKWebView) -> String {
-    // SAFETY: on the main thread, where web views live.
-    let url = unsafe { view.URL() };
+    // SAFETY: on the main thread, where web views live. The engine is asked first whether it says.
+    let url: Option<Retained<objc2_foundation::NSURL>> = unsafe {
+        match msg_send![view, respondsToSelector: sel!(_committedURL)] {
+            true => msg_send![view, _committedURL],
+            false => view.URL(),
+        }
+    };
     url.and_then(|u| u.absoluteString())
         .map(|u| u.to_string())
         .unwrap_or_default()

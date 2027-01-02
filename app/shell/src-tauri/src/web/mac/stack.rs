@@ -4,7 +4,7 @@
 //! are. A Mac has no windows cut to shape for that: instead a click is asked where it belongs
 //! (`hitTest:`), and one that is not on what the page draws goes on to what lies under it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -34,6 +34,8 @@ struct How {
 thread_local! {
     /// By the address of the web view. Only asked about, never followed.
     static ALL: RefCell<HashMap<usize, How>> = RefCell::default();
+    /// The one that stays above all others, the app's page too, by its address as well.
+    static ABOVE: Cell<usize> = const { Cell::new(0) };
 }
 
 fn how(view: &WKWebView, f: impl FnOnce(&mut How)) {
@@ -116,20 +118,27 @@ fn order(view: &WKWebView, top: bool) {
         let Some(parent) = view.superview() else {
             return;
         };
-        let all = parent.subviews();
+        let is = |v: &NSView, at: usize| std::ptr::from_ref(v) as usize == at;
+        let own = std::ptr::from_ref(view) as usize;
+        let kept = Some(ABOVE.get()).filter(|at| *at != own && *at != 0);
+        let all = parent.subviews().to_vec();
+        let kept = kept.filter(|_| top);
+        let kept = kept.and_then(|at| all.iter().find(|v| is(v, at)).cloned());
+        let mut others = all.iter().filter(|v| kept.as_ref() != Some(v));
         let last = match top {
-            true => all.lastObject(),
-            false => all.firstObject(),
+            true => others.next_back(),
+            false => others.next(),
         };
-        if last.is_some_and(|l| std::ptr::eq(&*l, std::ptr::from_ref(view).cast::<NSView>())) {
+        let under = kept.is_none() || all.last() == kept.as_ref();
+        if under && last.is_some_and(|l| is(l, own)) {
             return;
         }
-        let place = match top {
+        let place = match top && kept.is_none() {
             true => NSWindowOrderingMode::Above,
             false => NSWindowOrderingMode::Below,
         };
         let first = view.window().and_then(|w| w.firstResponder());
-        parent.addSubview_positioned_relativeTo(view, place, None);
+        parent.addSubview_positioned_relativeTo(view, place, kept.as_deref());
         if let (Some(w), Some(first)) = (view.window(), first) {
             if w.firstResponder().is_none_or(|now| now != first) {
                 w.makeFirstResponder(Some(&first));
@@ -154,6 +163,17 @@ pub fn raise(view: &Webview, round: Option<[i32; 3]>) {
             }
         }
         order(view, true);
+    });
+}
+
+/// Whether a web view stays above all others from now on, the app's page too. That one draws a
+/// card where the small window of the vault lies, and has no hole to see it through.
+pub fn keep_above(view: &Webview, on: bool) {
+    native(view, move |view, _| {
+        let own = std::ptr::from_ref(view) as usize;
+        if on || ABOVE.get() == own {
+            ABOVE.set(if on { own } else { 0 });
+        }
     });
 }
 

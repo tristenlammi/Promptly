@@ -302,7 +302,7 @@ jobs:
           PROMPTLY_PERSON: ${{ runner.temp }}/promptly/person.json
         run: |
           tar -xzf debug-app.tgz
-          echo "127.0.0.1 one.test two.test 000491b06a.com" | sudo tee -a /etc/hosts
+          echo "127.0.0.1 one.test two.test" | sudo tee -a /etc/hosts
           node app/scripts/mac-browse.mjs Promptly.app "$RUNNER_TEMP/seen" filling
       - name: Keep the pictures and the log
         if: ${{ !cancelled() }}
@@ -329,7 +329,7 @@ jobs:
       - name: Use its browser side
         run: |
           tar -xzf debug-app.tgz
-          echo "127.0.0.1 one.test two.test 000491b06a.com" | sudo tee -a /etc/hosts
+          echo "127.0.0.1 one.test two.test" | sudo tee -a /etc/hosts
           node app/scripts/mac-browse.mjs Promptly.app "$RUNNER_TEMP/seen" ${{ matrix.part }}
       - name: Keep the pictures and the log
         if: ${{ !cancelled() }}

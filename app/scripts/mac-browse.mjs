@@ -6,7 +6,7 @@
 //
 //   node mac-browse.mjs <Promptly.app> <folder for pictures and the logs> [part…]
 //
-// Needs `127.0.0.1 one.test two.test 000491b06a.com` in /etc/hosts.
+// Needs `127.0.0.1 one.test two.test` in /etc/hosts.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -25,9 +25,6 @@ mkdirSync(seen, { recursive: true });
 const [HOME, SITES, DRIVE] = [8801, 8802, 8803];
 const one = `http://one.test:${SITES}`;
 const two = `http://two.test:${SITES}`;
-/** A host that is on the ad blocker's lists, and leads to this computer here. Many others are given
- *  an empty stand-in, which a page can't tell from the advert. */
-const ADS = "000491b06a.com";
 
 // ---- what it visits -------------------------------------------------------------------------------
 
@@ -42,7 +39,7 @@ const pages = {
   "/form": () => html("Form", `<form action=/done><input name=user id=user autocomplete=username placeholder=Name><input name=pass type=password id=pass autocomplete=current-password placeholder=Password><textarea id=words></textarea><button id=send>Send</button></form>`),
   "/ask": () => html("Ask", `<form action=/done><input name=user aria-label=Name placeholder=Name><button>Look up</button></form>`),
   "/done": () => html("Done", "<h1>It was sent</h1>"),
-  "/ads": () => html("Ads", `<h1>A page with adverts</h1><div id=ad class="sidebar__ad" style="height:90px;background:red">ADVERT</div><script>const t=(n,u)=>{const i=new Image();i.onload=()=>window[n]='came';i.onerror=()=>window[n]='stopped';i.src=u+'?'+Math.random()};t('ad1','http://${ADS}:${SITES}/icon.png');t('ok1','http://two.test:${SITES}/icon.png');</script>`),
+  "/ads": () => html("Ads", `<h1>A page with adverts</h1><div id=ad class="sidebar__ad" style="height:90px;background:red">ADVERT</div><script>const t=(n,u)=>{const i=document.createElement('script');i.onload=()=>window[n]='came';i.onerror=()=>window[n]='stopped';i.src=u+'?'+Math.random();document.head.append(i)};t('ad1','http://two.test:${SITES}/pogoadkit.js');t('ok1','http://two.test:${SITES}/plain.js');</script>`),
   "/keep": () => html("Keep", "<script>document.title='Keep '+(document.cookie.includes('k=1')?'had':'new')+' '+(localStorage.k||'none');document.cookie='k=1;max-age=99999';localStorage.k='1'</script>"),
   "/media": () => html("Media", `<button id=go style="padding:20px" onclick="play()">Play</button><script>navigator.mediaSession.metadata=new MediaMetadata({title:'A tone',artist:'The test'});navigator.mediaSession.setActionHandler('nexttrack',()=>window.nexted=true);function play(){const r=8000,n=r*40,b=new Uint8Array(44+n),v=new DataView(b.buffer);const s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)b[44+i]=128+60*Math.sin(i/3);window.a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));document.body.append(a);a.play().then(()=>window.plays='yes',e=>window.plays=String(e))}</script>`),
 };
@@ -52,6 +49,9 @@ function site(q, a) {
   if (q.url === "/beat") return beats++, a.writeHead(204).end();
   const path = q.url.split("?")[0];
   if (path === "/icon.png") return a.writeHead(200, { "content-type": "image/png" }).end(PNG);
+  // The first is on the ad blocker's lists. For many others it has an empty stand-in, which a page
+  // can't tell from the advert.
+  if (path === "/pogoadkit.js" || path === "/plain.js") return a.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end("1");
   if (path === "/file") return a.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="mac-browse.txt"' }).end("from the site");
   if (path === "/locked") {
     if (q.headers.authorization === `Basic ${Buffer.from("anna:open").toString("base64")}`) return a.writeHead(200, { "content-type": "text/html" }).end(html("Let in", "<h1>You are in</h1>"));
@@ -389,6 +389,8 @@ const parts = {
   },
 
   async pages() {
+    // The first time it loads the pages again that were there before it.
+    await until("the ad blocker", async () => (await web("shield", { call: { do: "settings" } })).stage === "ready", 90);
     await go(`${one}/`);
     const id = await active();
     await check("words are found, counted and left again", async () => {
@@ -542,7 +544,8 @@ const parts = {
       });
       await web("reload");
       await until("what it kept", async () => (await tab(t.id)).title === "Keep had 1");
-      must(JSON.stringify(await web("history", { call: { do: "list", text: "" } })).includes("/keep"), "the history is gone");
+      const h = JSON.stringify(await web("history", { call: { do: "list", text: "" } }));
+      must(h.includes("/keep"), `the history is gone: ${h}`);
     });
   },
 
@@ -672,10 +675,12 @@ const parts = {
       const on = await panel();
       // The open vault, which the panel showed before, has the login too.
       await until("the login", () => js(on, `!!document.querySelector('button[aria-label^="Fill"]')`), 20);
+      await sleep(700);
       pic("panel-login");
       await click(on, 'button[aria-label^="Fill"]');
       const id = await active();
       await until("the password", () => js(view(id), "document.querySelector('#pass').value === 'open-Sesame-9' && document.querySelector('#user').value === 'anna'"));
+      await until("the panel gone by itself", async () => (await state()).panel === null);
     });
     await check("and from the menu at the box, by way of the panel", async () => {
       await go(`${page}?again`);
@@ -776,9 +781,16 @@ const parts = {
     await check("an advert is stopped and the rest is not", async () => {
       await go(`${one}/ads`);
       const id = await active();
-      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
-      must(r[0] === "stopped" && r[1] === "came", r);
-      return [r, await web("shield", { call: { do: "page" } })];
+      // The engine makes its own of the rules the first time, and takes a while for it.
+      const t = Date.now();
+      const r = await until("stop", async () => {
+        const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+        if (r[0] === "stopped") return r;
+        await web("reload", { id });
+        await sleep(1500);
+      }, 90);
+      must(r[1] === "came", r);
+      return [`${Date.now() - t} ms`, r, await web("shield", { call: { do: "page" } })];
     });
     await check("at its strongest its place on the page is gone too", async () => {
       await web("shield", { call: { do: "site", site: "one.test", level: 3, reload: true } });
@@ -810,7 +822,12 @@ const parts = {
       const t = Date.now();
       await start();
       await until("it", async () => (await web("shield", { call: { do: "settings" } })).stage === "ready", 60);
-      return `${Date.now() - t} ms`;
+      const ready = Date.now() - t;
+      await go(`${one}/ads?again`);
+      const id = await active();
+      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      must(r[0] === "stopped", r);
+      return `${ready} ms`;
     });
   },
 
@@ -973,12 +990,13 @@ const parts = {
       must(r.ask?.why === "sign_in", r);
     });
     await check("it types and presses a button", async () => {
-      await tool("open", { url: `${one}/ask` }, { allowed: "one.test" });
-      const t = JSON.stringify(await tool("read"));
+      const opened = JSON.stringify(await tool("open", { url: `${one}/ask` }, { allowed: "one.test" }));
+      const tab = Number(/Tab (\d+)/.exec(opened)?.[1]);
+      const t = JSON.stringify(await tool("read", { tab }));
       const at = (what) => Number(new RegExp(`\\[(\\d+) [^\\[]*${what}`).exec(t)?.[1]);
       console.log("  sees:", t.slice(0, 800));
-      const r = await tool("type", { target: at("Name"), text: "anna" }, { allowed: "one.test" });
-      const p = await tool("click", { target: at("Look up") }, { allowed: "one.test" });
+      const r = await tool("type", { tab, target: at("Name"), text: "anna" }, { allowed: "one.test" });
+      const p = await tool("click", { tab, target: at("Look up") }, { allowed: "one.test" });
       await until("next page", async () => (await state()).tabs.some((t) => t.url.includes("user=anna"))).catch((e) => must(false, `${e.message}: ${JSON.stringify([r, p])}`));
       return [r, p].map((r) => JSON.stringify(r).slice(0, 200));
     });
@@ -995,7 +1013,7 @@ try {
     console.log(`--- ${name}`);
     data = undefined;
     try {
-      await start(name === "more" ? { PP_IMPORT_ROOT: chrome() } : {});
+      await start(name === "more" ? { PP_IMPORT_ROOT: chrome() } : name === "filling" ? { PP_SAYS_YES: "1" } : {});
       await parts[name]();
       pic(`end-${name}`);
     } catch (e) {

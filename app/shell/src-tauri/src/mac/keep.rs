@@ -108,6 +108,12 @@ impl ConsentGate for RealGate {
     }
 
     fn verify(&self, _: isize, message: &str) -> Verdict {
+        // The system's own question can't be answered by a test (`mac-browse.mjs`). Not in an app
+        // that anybody is given.
+        #[cfg(debug_assertions)]
+        if std::env::var_os("PP_SAYS_YES").is_some() {
+            return Verdict::Approved;
+        }
         let Some(at) = context() else {
             return Verdict::Unavailable;
         };

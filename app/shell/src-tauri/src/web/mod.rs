@@ -680,7 +680,12 @@ fn arrange(app: &Space) {
             if p.id == 0 {
                 // Beside a page it is a small window with round corners; as the vault it fills
                 // the page's place.
-                let small = with(app, |i| i.showing && i.panel.as_deref() == Some("site"));
+                let small = with(app, |i| {
+                    let asks = cfg!(target_os = "macos") && i.panel.as_deref() == Some("passkey");
+                    i.showing && (asks || i.panel.as_deref() == Some("site"))
+                });
+                #[cfg(target_os = "macos")]
+                stack::keep_above(&v, small);
                 let r = (12.0 * main.scale_factor().unwrap_or(1.0)).round() as i32;
                 stack::raise(&v, small.then_some([p.w, p.h, r]));
             } else if with(app, |i| i.lies_new(p)) {
@@ -700,6 +705,10 @@ fn arrange(app: &Space) {
             continue;
         }
         if let Some(v) = view(id) {
+            #[cfg(target_os = "macos")]
+            if id == 0 {
+                stack::keep_above(&v, false);
+            }
             let _ = v.hide();
         }
     }
@@ -1603,6 +1612,8 @@ fn close_views(app: &Space) {
         drop_view(app, id);
     }
     for v in [app.panel(), app.bridge()].into_iter().flatten() {
+        #[cfg(target_os = "macos")]
+        stack::keep_above(&v, false);
         let _ = v.close();
     }
     with(app, |i| i.visible.clear());
