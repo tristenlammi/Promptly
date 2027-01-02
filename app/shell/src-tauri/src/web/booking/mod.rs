@@ -264,12 +264,13 @@ async fn forget(app: &AppHandle) -> Result<(), String> {
     }
     end(app).await;
     let at = window::folder(app);
-    #[cfg(target_os = "macos")]
-    if !super::mac::delete(app, &at).await {
-        return Err("That could not be cleared just now. Try again in a moment.".into());
-    }
     // The engine lets go of its folder a moment after its last page has closed.
     for _ in 0..60 {
+        #[cfg(target_os = "macos")]
+        if !super::mac::delete(app, &at).await {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            continue;
+        }
         let at = at.clone();
         let gone = tauri::async_runtime::spawn_blocking(move || super::private::clear(&at)).await;
         if gone.unwrap_or(false) {

@@ -2,6 +2,9 @@
 //! (`view::cdp`). WebKit has none for the app itself, so the few that are used are done here with
 //! what it does have, and answered in the same form.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
@@ -95,12 +98,20 @@ fn base64(bytes: &[u8]) -> String {
 
 /// The world of scripts with this name: it sees the page and the page does not see it.
 pub fn world(name: Option<&str>, here: MainThreadMarker) -> Retained<WKContentWorld> {
+    thread_local! {
+        /// With nobody to hold it a world ends, and with it all that a script left there.
+        static ALL: RefCell<HashMap<String, Retained<WKContentWorld>>> = RefCell::default();
+    }
     // SAFETY: on the main thread.
     unsafe {
-        match name {
-            Some(name) => WKContentWorld::worldWithName(&text(name), here),
-            None => WKContentWorld::pageWorld(here),
-        }
+        let Some(name) = name else {
+            return WKContentWorld::pageWorld(here);
+        };
+        ALL.with_borrow_mut(|all| {
+            all.entry(name.to_owned())
+                .or_insert_with(|| WKContentWorld::worldWithName(&text(name), here))
+                .clone()
+        })
     }
 }
 

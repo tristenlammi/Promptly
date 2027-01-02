@@ -141,8 +141,8 @@ pub struct Ivars {
     /// wry's own, which these stand in front of.
     nav: Option<Retained<ProtocolObject<dyn WKNavigationDelegate>>>,
     ui: Option<Retained<ProtocolObject<dyn WKUIDelegate>>>,
-    /// The last loads, by what the web view calls them. The newest is last.
-    loads: RefCell<Vec<(usize, u64)>>,
+    /// The last loads, the newest last. Held, or another could have its address later.
+    loads: RefCell<Vec<(Retained<WKNavigation>, u64)>>,
     next: Cell<u64>,
     /// A load that began and of which nothing is there yet.
     under_way: Cell<bool>,
@@ -219,7 +219,9 @@ define_class!(
             at.under_way.set(true);
             at.http.set((0, false));
             let mut loads = at.loads.borrow_mut();
-            loads.push((name_of(load), at.next.get()));
+            if let Some(load) = load {
+                loads.push((load.retain(), at.next.get()));
+            }
             if loads.len() > 8 {
                 loads.remove(0);
             }
@@ -545,11 +547,10 @@ impl Delegate {
     fn number(&self, load: Option<&WKNavigation>) -> u64 {
         let at = self.ivars();
         let loads = at.loads.borrow();
-        let name = name_of(load);
         loads
             .iter()
             .rev()
-            .find(|(n, _)| *n == name)
+            .find(|(l, _)| load.is_some_and(|load| std::ptr::eq(&**l, load)))
             .map_or(at.next.get(), |(_, no)| *no)
     }
 
@@ -636,7 +637,7 @@ impl Delegate {
             // Refused by the app, or a download.
             false => 9,
         };
-        tracing::debug!(code, network, was_there, "a load did not end well");
+        tracing::info!(code, network, was_there, nav, "a load did not end well");
         if matches!(status, 1..=5) && !was_there {
             let info = error.userInfo();
             let at_url = info
@@ -752,10 +753,6 @@ impl Delegate {
         };
         ask::ask(view, self.mtm(), &self.ivars().asks, q, done);
     }
-}
-
-fn name_of(load: Option<&WKNavigation>) -> usize {
-    load.map_or(0, |l| std::ptr::from_ref(l) as usize)
 }
 
 pub fn address(view: &WKWebView) -> String {

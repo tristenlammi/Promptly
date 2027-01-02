@@ -224,11 +224,44 @@ unsafe fn settle(
 /// there. Callers take turns (`super::Own`).
 pub async fn run(app: &Space, id: &str, script: &str) -> Result<Value, String> {
     let v = page(app, id).await?;
+    #[cfg(target_os = "macos")]
+    return run_long(&v, script).await;
+    #[cfg(windows)]
+    run_in(&v, script).await
+}
+
+/// WebKit gives up on a promise that it is asked for and that takes long. So the page is only told
+/// to begin, and asked now and then whether it is done.
+#[cfg(target_os = "macos")]
+async fn run_long(v: &Webview, script: &str) -> Result<Value, String> {
+    let begin = format!(
+        "(() => {{ const run = globalThis.promptlyRun = {{}}; \
+         run.all = Promise.resolve({script}).then((r) => (run.done = [r]), (e) => (run.failed = String(e))); \
+         return true; }})()"
+    );
+    run_in(v, &begin).await?;
+    let until = std::time::Instant::now() + Duration::from_secs(MOST);
+    while std::time::Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let look = "(({ done, failed }) => ({ done, failed }))(globalThis.promptlyRun ?? { failed: 'its page is another now' })";
+        let now = run_in(v, look).await?;
+        if let Some(why) = now["failed"].as_str() {
+            return Err(why.to_owned());
+        }
+        if let Some([said]) = now["done"].as_array().map(Vec::as_slice) {
+            return Ok(said.clone());
+        }
+    }
+    Err("the ad blocker did not answer".into())
+}
+
+async fn run_in(v: &Webview, script: &str) -> Result<Value, String> {
+    let most = if cfg!(target_os = "macos") { 20 } else { MOST };
     let said = cdp_within(
-        &v,
+        v,
         "Runtime.evaluate",
         json!({ "expression": script, "awaitPromise": true, "returnByValue": true }),
-        MOST,
+        most,
     )
     .await
     .ok_or("the ad blocker did not answer")?;

@@ -1,7 +1,16 @@
 // Runs in one of the ad blocker's own pages (`engine.rs`) and gives it what the person chose, with
 // the messages its own popup and settings page send. Says which lists it then has.
 async (want) => {
-  const ask = (m) => chrome.runtime.sendMessage(m);
+  const tell = (m) => chrome.runtime.sendMessage(m);
+  // For what always has an answer. In WebKit there is none while its worker has yet to start.
+  const ask = async (m) => {
+    for (let i = 0; i < 80; i++) {
+      const said = await tell(m);
+      if (said !== undefined) return said;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error(`no answer to ${m.what}`);
+  };
   const dnr = chrome.declarativeNetRequest;
   const same = (a, b) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 
@@ -9,12 +18,12 @@ async (want) => {
   for (const [id, on] of Object.entries(want.lists)) on ? lists.add(id) : lists.delete(id);
   const known = new Set((await ask({ what: "getRulesetDetails" })).map((d) => d.id));
   const enabledRulesets = [...lists].filter((id) => known.has(id));
-  if (!same(await ask({ what: "getEnabledRulesets" }), enabledRulesets)) await ask({ what: "applyRulesets", enabledRulesets });
+  if (!same(await ask({ what: "getEnabledRulesets" }), enabledRulesets)) await tell({ what: "applyRulesets", enabledRulesets });
 
   const had = await ask({ what: "getFilteringModeDetails" });
   const modes = { none: want.none, basic: want.basic, optimal: ["all-urls"], complete: want.complete };
   if (Object.keys(modes).some((k) => !same(had[k], modes[k]))) {
-    await ask({ what: "setFilteringModeDetails", modes });
+    await tell({ what: "setFilteringModeDetails", modes });
     // It does not wait for the engine to have this one.
     const TRUSTED = 8000000;
     for (let i = 0; i < 40; i++) {

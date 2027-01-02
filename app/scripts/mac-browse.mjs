@@ -437,6 +437,7 @@ const parts = {
     await check("a site that is not there", async () => {
       await web("go", { id, text: "http://one.test:8899/" });
       const t = await until("trouble", async () => (await tab(id)).trouble);
+      await sleep(500);
       pic("trouble");
       await web("go", { id, text: "http://one.test:9/" });
       await until("the same for a port no browser goes to", async () => (await tab(id)).url.includes(":9/") && (await tab(id)).trouble);
@@ -473,6 +474,7 @@ const parts = {
     });
     await check("a picture of a page", async () => must((await web("picture"))?.length > 5000, "there is none"));
     await check("the whole screen, and back", async () => {
+      await web("select", { id });
       await go(`${one}/`);
       await js(view(id), "(document.addEventListener('click', () => document.documentElement.requestFullscreen(), { once: true }), true)");
       await click(view(id), "h1");
@@ -489,6 +491,7 @@ const parts = {
       must(t.title === "Example Domain", t);
     });
     await check("tabs, cookies and the history are there after a restart", async () => {
+      await web("select", { id });
       await go(`${one}/keep`);
       must((await tab(id)).title === "Keep new none", await tab(id));
       await sleep(1500);
@@ -531,8 +534,10 @@ const parts = {
       const asks = (what, ...args) => back(`(globalThis.browser ?? chrome).runtime.sendNativeMessage("org.promptly.app", ${JSON.stringify(JSON.stringify({ do: what, args }))}).then(String)`);
       const r = await asks("bookmarks.getTree");
       must(r.includes("/form"), r);
-      const h = await asks("history.search", { text: "", startTime: 0 });
-      must(h.includes("/form"), h);
+      const h = await until("history", async () => {
+        const h = await asks("history.search", { text: "", startTime: 0 });
+        return h.includes("/form") && h;
+      });
       await web("bookmark");
       return h.slice(0, 300);
     });
@@ -601,6 +606,8 @@ const parts = {
       await tap(on, "Continue");
       await fill(on, "New vault password", MASTER);
       await fill(on, "Type it again", MASTER);
+      await until("its strength", async () => (await text(on)).includes("Strong"));
+      await sleep(500);
       await tap(on, "Make my vault");
       const key = await until("the key", () => js(on, `document.querySelector('[data-testid="secret-key"]')?.textContent.trim()`), 40);
       await tap(on, "Save my recovery sheet");
@@ -732,7 +739,9 @@ const parts = {
       must(r[0] === "stopped" && r[1] === "came", r);
       return [r, await web("shield", { call: { do: "page" } })];
     });
-    await check("its place on the page is gone", async () => {
+    await check("at its strongest its place on the page is gone too", async () => {
+      await web("shield", { call: { do: "site", site: "one.test", level: 3, reload: true } });
+      await sleep(1500);
       const id = await active();
       await until("nothing there", () => js(view(id), "getComputedStyle(document.querySelector('#ad')).display === 'none'"), 8);
     });
@@ -797,8 +806,9 @@ const parts = {
       pic("profile");
       await web("profile", { id: 0 });
       await until("the first", async () => (await state()).profile?.now === 0);
-      await web("profile-remove", { id: work.no });
-      return (await state()).profile;
+      const r = await web("profile-remove", { id: work.no });
+      must((await state()).profile.list.length === 1, (await state()).profile);
+      return r;
     });
   },
 
@@ -850,5 +860,5 @@ try {
 const bad = results.filter(([ok]) => !ok);
 console.log(`\n${results.length - bad.length} of ${results.length} as they should be`);
 for (const [, name] of bad) console.log(`  not: ${name}`);
-if (bad.length) console.log(log().split("\n").filter((l) => /WARN|ERROR|panick/.test(l)).slice(-60).join("\n"));
+if (bad.length) console.log(log().split("\n").filter((l) => /WARN|ERROR|panick|not end well|not deleted yet/.test(l)).slice(-60).join("\n"));
 process.exit(bad.length ? 1 : 0);

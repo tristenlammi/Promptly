@@ -189,38 +189,31 @@ pub fn forget(app: &AppHandle, no: u32) {
 }
 
 /// Deletes what the engine keeps of a profile that is gone. Nothing may be open of it any more,
-/// and the engine lets go of it a moment later. Whether it is gone.
+/// and the engine lets go of it a moment later: who asks tries again. Whether it is gone.
 pub async fn delete(app: &AppHandle, folder: &std::path::Path) -> bool {
     for number in numbers(folder) {
-        let mut gone = false;
-        for _ in 0..20 {
-            let said = asked_here(app, 10, move |here, answer| {
-                let done = block2::RcBlock::new(move |e: *mut objc2_foundation::NSError| {
-                    // SAFETY: an error, or nothing, for the length of this call.
-                    let why = unsafe { e.as_ref() }.map(|e| e.localizedDescription().to_string());
-                    answer.is(why);
-                });
-                // SAFETY: on the main thread.
-                unsafe {
-                    WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
-                        &NSUUID::from_bytes(number),
-                        &done,
-                        here,
-                    )
-                };
+        let said = asked_here(app, 5, move |here, answer| {
+            let done = block2::RcBlock::new(move |e: *mut objc2_foundation::NSError| {
+                // SAFETY: an error, or nothing, for the length of this call.
+                let why = unsafe { e.as_ref() }.map(|e| e.localizedDescription().to_string());
+                answer.is(why);
             });
-            match said.await {
-                Some(None) => gone = true,
-                Some(Some(why)) => tracing::debug!("not deleted yet: {why}"),
-                None => {}
+            // SAFETY: on the main thread.
+            unsafe {
+                WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
+                    &NSUUID::from_bytes(number),
+                    &done,
+                    here,
+                )
+            };
+        });
+        match said.await {
+            Some(None) => {}
+            Some(Some(why)) => {
+                tracing::info!("what sites kept is not deleted yet: {why}");
+                return false;
             }
-            if gone {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        }
-        if !gone {
-            return false;
+            None => return false,
         }
     }
     true
