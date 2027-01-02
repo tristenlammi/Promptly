@@ -253,8 +253,6 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
         // The person may be typing in the box above it already.
         .focused(false)
         .zoom_hotkeys_enabled(cfg!(windows))
-        .data_directory(folder)
-        .additional_browser_args(&crate::promptly::engine_args())
         .on_navigation(move |to| {
             if is_it(&own, to) {
                 return true;
@@ -268,6 +266,12 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false);
+    #[cfg(windows)]
+    let builder = builder
+        .data_directory(folder)
+        .additional_browser_args(&crate::promptly::engine_args());
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(crate::window::store(&folder));
     let v = main.add_child(
         builder,
         LogicalPosition::new(0.0, 0.0),
@@ -282,6 +286,13 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
     if let Some(dark) = look {
         view::look(&v, dark);
     }
+    #[cfg(target_os = "macos")]
+    super::mac::native(&v, move |v, here| {
+        view::keys(&app, v, here, None);
+        // The page went to the sign-in by itself: that is for the Promptly side.
+        super::mac::tab::follow(v, here, Stays { app, home });
+    });
+    #[cfg(windows)]
     let _ = v.with_webview(move |v| {
         use webview2_com::Microsoft::Web::WebView2::Win32::*;
         use webview2_com::{take_pwstr, SourceChangedEventHandler};
@@ -321,6 +332,28 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// The page under a new tab, on a Mac.
+#[cfg(target_os = "macos")]
+struct Stays {
+    app: Space,
+    home: Url,
+}
+
+#[cfg(target_os = "macos")]
+impl super::mac::tab::Follows for Stays {
+    fn changed(&self, view: &objc2_web_kit::WKWebView, _: bool) {
+        let now = Url::parse(&super::mac::tab::address(view));
+        if now.is_ok_and(|u| u.scheme() != "about" && !is_it(&self.home, &u)) {
+            let at = self.app.clone();
+            tauri::async_runtime::spawn(async move { gone(&at) });
+        }
+    }
+
+    fn crashed(&self) {
+        lost(&self.app);
+    }
 }
 
 #[cfg(test)]

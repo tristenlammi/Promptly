@@ -435,7 +435,7 @@ pub fn page(app: &AppHandle, view: &tauri::Webview) {
 }
 
 /// The vault's page (`web/mod.rs`): as large as Promptly while it lies in that.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub fn vault(app: &AppHandle, view: &tauri::Webview) {
     begins(view.label());
     follow(app, view, true, |app| {

@@ -14,10 +14,15 @@ use super::{
 
 /// Shift alone: with Ctrl or the middle button a tab was meant.
 pub fn asked(app: &Space, from: Option<u32>) -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
-    // SAFETY: reads the state of keys: below zero while one is held.
-    let held = |k: u16| unsafe { GetAsyncKeyState(k as i32) } < 0;
-    let (ctrl, shift) = (held(VK_CONTROL.0), held(VK_SHIFT.0));
+    #[cfg(target_os = "macos")]
+    let (ctrl, shift) = (false, view::looks_only(from));
+    #[cfg(windows)]
+    let (ctrl, shift) = {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
+        // SAFETY: reads the state of keys: below zero while one is held.
+        let held = |k: u16| unsafe { GetAsyncKeyState(k as i32) } < 0;
+        (held(VK_CONTROL.0), held(VK_SHIFT.0))
+    };
     with(app, |i| {
         let on = from.filter(|id| i.visible.contains(id) && i.full.is_none());
         let button = i.pressed.filter(|(id, _)| Some(*id) == from).map(|p| p.1);

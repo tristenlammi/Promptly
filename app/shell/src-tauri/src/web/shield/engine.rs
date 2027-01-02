@@ -5,6 +5,7 @@
 //! same messages to its worker, from one of its own files opened out of sight (an empty page).
 
 use std::path::Path;
+#[cfg(windows)]
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,19 +13,24 @@ use serde_json::{json, Value};
 use tauri::webview::WebviewBuilder;
 use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use url::Url;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     take_pwstr, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
     CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler,
     ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
 };
+#[cfg(windows)]
 use windows_core::{Interface, BOOL, HSTRING, PWSTR};
 
 use super::super::view::{self, cdp_within};
 use super::super::{window, Space};
 use super::pack;
+#[cfg(windows)]
 use crate::state::lock;
 
+#[cfg(windows)]
 const NAME: &str = "uBlock Origin Lite";
 /// The web view that talks to it, one in each profile. There only while there is something to say.
 const PAGE: &str = "web-shield";
@@ -39,8 +45,10 @@ pub struct Loaded {
     pub bare: bool,
 }
 
+#[cfg(windows)]
 type Answer = Arc<Mutex<Option<tokio::sync::oneshot::Sender<Result<Loaded, String>>>>>;
 
+#[cfg(windows)]
 fn say(to: &Answer, what: Result<Loaded, String>) {
     if let Some(to) = lock(to).take() {
         let _ = to.send(what);
@@ -50,7 +58,37 @@ fn say(to: &Answer, what: Result<Loaded, String>) {
 /// Has the version in `folder` in the profile that `view` is in, on or off, and no other. The
 /// engine keeps it from one start of the app to the next, so mostly there is nothing to do.
 /// `None`: it is off, and is not there either.
-pub async fn load(view: &Webview, folder: &Path, on: bool) -> Result<Option<Loaded>, String> {
+pub async fn load(app: &Space, folder: &Path, on: bool) -> Result<Option<Loaded>, String> {
+    // Any web view of the profile will do, and this one is always there.
+    #[cfg(windows)]
+    return load_at(&app.panel().ok_or("the browser is not open")?, folder, on).await;
+    #[cfg(target_os = "macos")]
+    {
+        use super::super::mac::extend;
+        let id = pack::id_in(folder);
+        if !on {
+            extend::unload(app, &id);
+            return Ok(None);
+        }
+        let new = extend::load(app, folder, &id, &id).await?;
+        // What it was told the last time is kept, under this name.
+        let bare = false;
+        Ok(Some(Loaded { id, new, bare }))
+    }
+}
+
+/// The same, where a web view is that is in none of the person's profiles.
+#[cfg(target_os = "macos")]
+pub async fn load_at(view: &Webview, folder: &Path, _: bool) -> Result<Option<Loaded>, String> {
+    let id = pack::id_in(folder);
+    let new = super::super::mac::extend::load_at(view, folder, &id).await?;
+    let bare = false;
+    Ok(Some(Loaded { id, new, bare }))
+}
+
+/// The same, where a web view is that is in none of the person's profiles.
+#[cfg(windows)]
+pub async fn load_at(view: &Webview, folder: &Path, on: bool) -> Result<Option<Loaded>, String> {
     let path = pack::written(folder);
     let id = pack::id_of(&path);
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -95,6 +133,7 @@ pub async fn load(view: &Webview, folder: &Path, on: bool) -> Result<Option<Load
 
 /// # Safety
 /// On the web view's own thread, with what it handed over.
+#[cfg(windows)]
 unsafe fn settle(
     profile: &ICoreWebView2Profile7,
     list: &ICoreWebView2BrowserExtensionList,
@@ -197,9 +236,12 @@ pub async fn run(app: &Space, id: &str, script: &str) -> Result<Value, String> {
 }
 
 async fn page(app: &Space, id: &str) -> Result<Webview, String> {
-    let own: Url = format!("chrome-extension://{id}/web_accessible_resources/noop.html")
-        .parse()
-        .map_err(|_| "no address")?;
+    let own: Url = format!(
+        "{}://{id}/web_accessible_resources/noop.html",
+        view::EXTENSION
+    )
+    .parse()
+    .map_err(|_| "no address")?;
     let v = match app.get_webview(&app.name(PAGE)) {
         Some(v) if v.url().is_ok_and(|u| u == own) => return Ok(v),
         // Of another version.
@@ -235,15 +277,17 @@ async fn make(app: &Space, own: Url) -> Result<Webview, String> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let only = own.clone();
+        let new = WebviewBuilder::new(app.name(PAGE), WebviewUrl::External(own));
+        #[cfg(windows)]
+        let new = view::profile(&app, new);
+        #[cfg(target_os = "macos")]
+        let new = super::super::mac::extend::page(&app, only.host_str().unwrap_or_default(), new);
         let v = window::main(&app)
             .ok_or("no window")?
             .add_child(
-                view::profile(
-                    &app,
-                    WebviewBuilder::new(app.name(PAGE), WebviewUrl::External(own)),
-                )
-                // It is this page and never another.
-                .on_navigation(move |u| *u == only),
+                new
+                    // It is this page and never another.
+                    .on_navigation(move |u| *u == only),
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(1.0, 1.0),
             )
@@ -268,6 +312,7 @@ pub fn close(app: &Space) {
 /// for each load that failed, and why; those lines are read when somebody asks, so nothing is
 /// done for it while pages load. What frames of other sites did is not among them, nor what was
 /// swapped for something harmless: there may have been more.
+#[cfg(windows)]
 pub async fn stopped(view: &Webview) -> Vec<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let asked = view.with_webview(move |v| {
@@ -328,6 +373,7 @@ pub async fn stopped(view: &Webview) -> Vec<String> {
 }
 
 /// The host of what a line of the engine's says was stopped by an extension.
+#[cfg(windows)]
 fn blocked(line: &str) -> Option<String> {
     let line: Value = serde_json::from_str(line).ok()?;
     let entry = &line["entry"];
@@ -339,7 +385,7 @@ fn blocked(line: &str) -> Option<String> {
     url.host_str().map(str::to_owned)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

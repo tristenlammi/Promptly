@@ -14,7 +14,7 @@ pub enum Leads {
     /// Only brings the window forward.
     Nowhere,
     /// The browser side, at a tab.
-    #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+    #[cfg_attr(not(has_browser), allow(dead_code))]
     Tab(u32),
     /// The Projects side, at a thread when there is one.
     Projects(Option<String>),

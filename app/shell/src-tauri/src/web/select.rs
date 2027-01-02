@@ -15,7 +15,31 @@ const SCRIPT: &str = include_str!("select.js");
 const WORLD: &str = "promptly-select";
 const BINDING: &str = "promptlySelected";
 
+fn hears(app: &Space, id: u32, said: Option<Said>) {
+    match said {
+        Some(Said::Pressed(button)) => view::pressed(app, id, button),
+        Some(Said::Selected(what)) if !app.is_private() => tell(app, id, what),
+        Some(Said::Tongue(lang, words)) if !app.is_private() => {
+            super::change(app, id, |t| t.tongue = Some((lang, words)));
+        }
+        _ => {}
+    }
+}
+
 /// Hears what the script in a tab's pages says.
+#[cfg(target_os = "macos")]
+pub fn follow(app: &Space, view: &Webview, id: u32) {
+    let app = app.clone();
+    super::mac::native(view, move |view, here| {
+        super::mac::tools::hear(view, here, Some(WORLD), BINDING, false, move |heard| {
+            let what = serde_json::from_str(&heard.said).ok();
+            hears(&app, id, what.and_then(|w| of(&w)));
+        });
+    });
+}
+
+/// Hears what the script in a tab's pages says.
+#[cfg(windows)]
 pub fn follow(app: &Space, view: &Webview, id: u32) {
     use webview2_com::{take_pwstr, DevToolsProtocolEventReceivedEventHandler};
     let app = app.clone();
@@ -35,16 +59,7 @@ pub fn follow(app: &Space, view: &Webview, id: u32) {
                                 let Some(args) = args else { return Ok(()) };
                                 let mut text = windows_core::PWSTR::null();
                                 args.ParameterObjectAsJson(&mut text)?;
-                                match said(&take_pwstr(text)) {
-                                    Some(Said::Pressed(button)) => view::pressed(&app, id, button),
-                                    Some(Said::Selected(what)) if !app.is_private() => {
-                                        tell(&app, id, what);
-                                    }
-                                    Some(Said::Tongue(lang, words)) if !app.is_private() => {
-                                        super::change(&app, id, |t| t.tongue = Some((lang, words)));
-                                    }
-                                    _ => {}
-                                }
+                                hears(&app, id, said(&take_pwstr(text)));
                                 Ok(())
                             },
                         )),
@@ -107,12 +122,16 @@ enum Said {
 }
 
 /// What the script said, read again: it lies in the page's process.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn said(event: &str) -> Option<Said> {
     let event: Value = serde_json::from_str(event).ok()?;
     if event["name"] != BINDING {
         return None;
     }
-    let what: Value = serde_json::from_str(event["payload"].as_str()?).ok()?;
+    of(&serde_json::from_str(event["payload"].as_str()?).ok()?)
+}
+
+fn of(what: &Value) -> Option<Said> {
     if what.is_null() {
         return Some(Said::Selected(Value::Null));
     }

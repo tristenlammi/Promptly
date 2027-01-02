@@ -591,6 +591,8 @@ async fn remove(app: &AppHandle, no: u32) -> Result<Value, String> {
         close_views(&space);
         super::history::leave(&space).await;
         app.state::<Shell>().web.forget(no);
+        #[cfg(target_os = "macos")]
+        super::mac::forget(app, no);
     }
     tell(&front(app));
     // Its engine lets go of the files when it has ended, which takes a moment.
@@ -616,6 +618,10 @@ async fn clear(app: &AppHandle, no: u32) -> bool {
         return false;
     }
     let at = dir(app, no);
+    #[cfg(target_os = "macos")]
+    if !super::mac::delete(app, &at.join("profile")).await {
+        return false;
+    }
     let done = tauri::async_runtime::spawn_blocking(move || match std::fs::symlink_metadata(&at) {
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         // Only a folder that this app made: never what a link leads to.

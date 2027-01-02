@@ -17,24 +17,40 @@ use tauri::{
     Webview, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
 };
 use url::Url;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     take_pwstr, BasicAuthenticationRequestedEventHandler, FocusChangedEventHandler,
     HistoryChangedEventHandler, LaunchingExternalUriSchemeEventHandler,
     NavigationCompletedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
     ScriptDialogOpeningEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
 };
+#[cfg(windows)]
 use windows::Win32::Foundation::HWND;
+#[cfg(windows)]
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::*;
+#[cfg(windows)]
 use windows_core::{Interface, BOOL, PWSTR};
 
+#[cfg(windows)]
 use super::super::trouble::{self, Trouble};
 use super::super::{agent, passwords, shield, space, view};
-use super::{change, feed, may_open, steps, way, with, Shell, Tab, MOST_TABS};
+#[cfg(windows)]
+use super::steps;
+use super::{change, feed, may_open, way, with, Shell, Tab, MOST_TABS};
 use crate::apart::{self, Side};
 use crate::init_script;
+
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac::{follow, put_away};
 
 pub const WINDOW: &str = "booking";
 /// The strip on top: the app's own page, and the only one here that may ask the app for anything.
@@ -54,6 +70,7 @@ const COMES_UP: Duration = Duration::from_millis(700);
 
 /// What the engine is started with. It draws and counts time as for a page that is looked at,
 /// asks nobody for the number of a name, and connects to nothing but the way out.
+#[cfg(windows)]
 fn args(port: u16) -> String {
     #[allow(unused_mut)]
     let mut args = format!(
@@ -105,6 +122,7 @@ pub fn page(app: &AppHandle, id: u32) -> Option<Webview> {
 
 // ---- in sight and out of it --------------------------------------------------------------------------
 
+#[cfg(windows)]
 fn handle(window: &Window) -> Option<HWND> {
     window.hwnd().ok().map(|h| HWND(h.0))
 }
@@ -113,6 +131,7 @@ fn handle(window: &Window) -> Option<HWND> {
 ///
 /// # Safety
 /// `hwnd` is a window of this process, on the thread it was made on.
+#[cfg(windows)]
 unsafe fn restyle(hwnd: HWND, away: bool) {
     let _ = ShowWindow(hwnd, SW_HIDE);
     let quiet = (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 as isize;
@@ -135,6 +154,7 @@ unsafe fn restyle(hwnd: HWND, away: bool) {
 }
 
 /// Out of sight, and at work all the same.
+#[cfg(windows)]
 fn put_away(window: &Window) {
     let at = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -165,7 +185,6 @@ fn put_away(window: &Window) {
 fn bring_up(window: &Window) {
     let at = window.clone();
     let _ = window.run_on_main_thread(move || {
-        let Some(hwnd) = handle(&at) else { return };
         let app = at.app_handle();
         let beside = apart::last(app).filter(|w| w.is_visible().unwrap_or(false));
         let screen = beside
@@ -181,8 +200,12 @@ fn bring_up(window: &Window) {
             x = area.position.x + (room.width as i32 - w) / 2;
             y = area.position.y + (room.height as i32 - h) / 2;
         }
+        #[cfg(target_os = "macos")]
+        mac::come_to(&at, x, y, w, h);
         // SAFETY: as in `put_away`.
+        #[cfg(windows)]
         unsafe {
+            let Some(hwnd) = handle(&at) else { return };
             restyle(hwnd, false);
             let flags = SWP_SHOWWINDOW | SWP_FRAMECHANGED;
             let _ = SetWindowPos(hwnd, Some(HWND_TOP), x, y, w, h, flags);
@@ -288,7 +311,11 @@ fn pressed_on_page(app: &AppHandle) -> bool {
     let over =
         x >= 0.0 && x < f64::from(size.width) && y > BAR_HIGH * scale && y < f64::from(size.height);
     // SAFETY: asks for the state of a mouse button, and nothing else.
-    over && unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } != 0
+    #[cfg(windows)]
+    return over && unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } != 0;
+    // Only a click or a key is heard of there (`mac.rs`).
+    #[cfg(target_os = "macos")]
+    over
 }
 
 /// Out of sight again, and the booking goes on.
@@ -340,14 +367,18 @@ fn make(app: &AppHandle) -> tauri::Result<Window> {
     let own = shell.own_origins.clone();
     let bar = WebviewBuilder::new(BAR, WebviewUrl::App("booking.html".into()))
         .focused(false)
-        .data_directory(shell.webview_dir())
-        .additional_browser_args(&crate::window::browser_args())
         .initialization_script(init_script::booking(&own))
         .on_navigation({
             let own = own.clone();
             move |url| matches!(crate::nav::decide(url, &own), crate::nav::Nav::Stay)
         })
         .on_new_window(|_, _| NewWindowResponse::Deny);
+    #[cfg(windows)]
+    let bar = bar
+        .data_directory(shell.webview_dir())
+        .additional_browser_args(&crate::window::browser_args());
+    #[cfg(target_os = "macos")]
+    let bar = bar.data_store_identifier(crate::window::store(&shell.webview_dir()));
     window.add_child(
         bar,
         LogicalPosition::new(0.0, 0.0),
@@ -495,10 +526,7 @@ fn add(
     let (nav, new, titled, loads) = (app.clone(), app.clone(), app.clone(), app.clone());
     let builder = WebviewBuilder::new(label(id), WebviewUrl::External(begins))
         .focused(false)
-        .data_directory(folder(app))
-        .browser_extensions_enabled(true)
         .general_autofill_enabled(false)
-        .additional_browser_args(&args(port))
         // It would open a window of Windows' own, which nobody sees.
         .initialization_script("window.print = () => {};")
         .on_navigation(move |to| {
@@ -525,6 +553,18 @@ fn add(
             });
         })
         .on_download(|_, event| !matches!(event, DownloadEvent::Requested { .. }));
+    #[cfg(windows)]
+    let builder = builder
+        .data_directory(folder(app))
+        .browser_extensions_enabled(true)
+        .additional_browser_args(&args(port));
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use super::super::mac::{booking, on_main, Held};
+        let at = folder(app);
+        let how = on_main(app, move |here| Held::new(booking(&at, port, here)));
+        builder.with_webview_configuration(how.ok_or("the engine is not there")?.take())
+    };
     let scale = window.scale_factor().unwrap_or(1.0);
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let size = size.to_logical::<f64>(scale);
@@ -543,7 +583,7 @@ fn add(
 /// May a page go there? What an ad blocker puts in the place of a page is its own.
 fn goes(app: &AppHandle, to: &Url) -> bool {
     let empty = to.as_str() == "about:blank" || to.as_str() == "about:srcdoc";
-    let blocked = to.scheme() == "chrome-extension" && to.path() == "/strictblock.html";
+    let blocked = to.scheme() == view::EXTENSION && to.path() == "/strictblock.html";
     empty || blocked || to.scheme() == "blob" || may_open(app, to).is_ok()
 }
 
@@ -579,7 +619,11 @@ fn wants_window(
             .on_download(|_, event| !matches!(event, DownloadEvent::Requested { .. }))
             .build();
         return match made {
-            Ok(window) => NewWindowResponse::Create { window },
+            Ok(window) => {
+                #[cfg(target_os = "macos")]
+                mac::follow_popup(app, &window);
+                NewWindowResponse::Create { window }
+            }
             Err(e) => {
                 tracing::warn!("a small window could not be opened: {e}");
                 NewWindowResponse::Deny
@@ -603,6 +647,11 @@ fn wants_window(
 
 /// Small windows of a page (`alert`, `confirm`): while nobody is there the app takes them, and
 /// for the person they are as they always are.
+#[cfg(target_os = "macos")]
+fn set_dialogs(_: &AppHandle, _: bool) {}
+
+/// See above.
+#[cfg(windows)]
 fn set_dialogs(app: &AppHandle, own: bool) {
     let ids: Vec<u32> = with(app, |n| n.tabs.iter().map(|t| t.id).collect());
     for v in ids.into_iter().filter_map(|id| app.get_webview(&label(id))) {
@@ -619,6 +668,7 @@ fn set_dialogs(app: &AppHandle, own: bool) {
 }
 
 /// What Tauri does not pass on, and what a page is not to do here.
+#[cfg(windows)]
 fn follow(app: &AppHandle, view: &Webview, id: u32) {
     let app = app.clone();
     let _ = view.with_webview(move |v| {
@@ -823,6 +873,8 @@ pub async fn close(app: &AppHandle) {
         }
     }
     let _ = window.destroy();
+    #[cfg(target_os = "macos")]
+    super::super::mac::booked(app);
     for _ in 0..40 {
         if app.get_window(WINDOW).is_none() {
             return;
@@ -924,7 +976,7 @@ pub async fn asked(app: &AppHandle, op: &str, args: &Value) -> Result<Value, Str
     Ok(Value::Null)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::args;
 

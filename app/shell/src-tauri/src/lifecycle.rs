@@ -70,7 +70,7 @@ pub fn quit(app: &AppHandle) {
 
 /// The window can do nothing any more: the app ends as it always does, and starts again. Not one
 /// that has only just started, which would go on doing so.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub fn start_again(app: &AppHandle) {
     let long = BEGUN.get().is_some_and(|at| at.elapsed().as_secs() > 60);
     tracing::error!(

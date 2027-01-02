@@ -2,6 +2,7 @@
 //! profile and private window. Small windows (a sign-in, a payment) are as they are.
 
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 
 use super::tabs::Life;
@@ -9,10 +10,23 @@ use super::{label, space, start, with, Space};
 use crate::apart::Side;
 use crate::sizes;
 
+/// A tab's web view begins as large as the others are. Two fingers on a trackpad make a page
+/// larger by itself, as in Safari, and not for good.
+#[cfg(target_os = "macos")]
+pub fn follow(app: &Space, view: &objc2_web_kit::WKWebView, id: u32) {
+    sizes::begins(&label(id));
+    // SAFETY: on the main thread, as whoever has a web view itself.
+    unsafe {
+        view.setAllowsMagnification(true);
+        view.setPageZoom(sizes::factor(sizes::of(app, Side::Browser)));
+    }
+}
+
 /// Follows a tab's web view, which begins as large as the others are. Called on its thread.
 ///
 /// # Safety
 /// `controller` must be that of tab `id`, on the thread it was made on.
+#[cfg(windows)]
 pub unsafe fn follow(
     app: &Space,
     controller: &ICoreWebView2Controller,

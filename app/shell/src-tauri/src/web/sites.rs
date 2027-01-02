@@ -7,21 +7,54 @@
 //!
 //! None of it is for the person's own Promptly, whose apps are in another profile.
 
+#[cfg(windows)]
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use tauri::{Manager, Webview};
 use url::Url;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     GetNonDefaultPermissionSettingsCompletedHandler, SetPermissionStateCompletedHandler,
 };
+#[cfg(windows)]
 use windows_core::{Interface, HSTRING, PWSTR};
 
 use super::{dir, label, view, with, Space};
+#[cfg(windows)]
 use crate::state::lock;
 
-const KINDS: [(&str, COREWEBVIEW2_PERMISSION_KIND); 11] = [
+/// How the engine calls what is asked for.
+#[cfg(windows)]
+type Kind = COREWEBVIEW2_PERMISSION_KIND;
+/// WebKit has no name for most of it, as its pages cannot ask for it. All are kept all the same:
+/// the choices go from one computer of the person's to another.
+#[cfg(target_os = "macos")]
+type Kind = &'static str;
+
+/// What sites can ask for here.
+#[cfg(target_os = "macos")]
+pub const HERE: [&str; 2] = ["camera", "microphone"];
+
+#[cfg(target_os = "macos")]
+const KINDS: [(&str, Kind); 11] = [
+    ("location", "location"),
+    ("notifications", "notifications"),
+    ("camera", "camera"),
+    ("microphone", "microphone"),
+    ("clipboard", "clipboard"),
+    ("downloads", "downloads"),
+    ("files", "files"),
+    ("sensors", "sensors"),
+    ("midi", "midi"),
+    ("fonts", "fonts"),
+    ("screens", "screens"),
+];
+
+#[cfg(windows)]
+const KINDS: [(&str, Kind); 11] = [
     ("location", COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION),
     ("notifications", COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS),
     ("camera", COREWEBVIEW2_PERMISSION_KIND_CAMERA),
@@ -46,11 +79,11 @@ const AT_FIRST: [&str; 2] = ["location", "notifications"];
 
 const FILE: &str = "sites.json";
 
-fn name_of(kind: COREWEBVIEW2_PERMISSION_KIND) -> Option<&'static str> {
+fn name_of(kind: Kind) -> Option<&'static str> {
     KINDS.iter().find(|(_, k)| *k == kind).map(|(n, _)| *n)
 }
 
-fn kind_of(name: &str) -> Option<COREWEBVIEW2_PERMISSION_KIND> {
+fn kind_of(name: &str) -> Option<Kind> {
     KINDS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
 }
 
@@ -77,7 +110,7 @@ pub fn never(app: &Space) -> Vec<&'static str> {
 }
 
 /// Whether a site that asks for this gets a no, without the person hearing of it.
-pub fn refuses(app: &Space, asks: &str, kind: COREWEBVIEW2_PERMISSION_KIND) -> bool {
+pub fn refuses(app: &Space, asks: &str, kind: Kind) -> bool {
     if Url::parse(asks).is_ok_and(|u| view::is_promptly(app, &u)) {
         return false;
     }
@@ -109,7 +142,8 @@ pub fn may_ask(app: &Space, name: &str, yes: bool) -> Result<(), String> {
 
 /// Any web view of the browser's own profile, which is where the answers are kept.
 pub fn anyone(app: &Space) -> Option<Webview> {
-    app.bridge().or_else(|| {
+    // On a Mac what the extension keeps is apart from what sites do.
+    app.bridge().filter(|_| cfg!(windows)).or_else(|| {
         let tabs: Vec<(u32, String)> = with(app, |i| {
             i.book.tabs.iter().map(|t| (t.id, t.url.clone())).collect()
         });
@@ -123,12 +157,69 @@ pub fn anyone(app: &Space) -> Option<Webview> {
 ///
 /// # Safety
 /// `text` must be a string the web view allocated for the caller, or null.
+#[cfg(windows)]
 unsafe fn take(text: PWSTR) -> String {
     webview2_com::take_pwstr(text)
 }
 
+/// The answers sites have had, on a Mac: WebKit keeps none.
+#[cfg(target_os = "macos")]
+pub type Answers = std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>;
+
+#[cfg(target_os = "macos")]
+const ANSWERS: &str = "answers.json";
+
+#[cfg(target_os = "macos")]
+fn kept<T>(app: &Space, f: impl FnOnce(&mut Answers) -> T) -> T {
+    if with(app, |i| i.answers.is_none()) {
+        let had = super::load(app, ANSWERS).unwrap_or_default();
+        with(app, |i| i.answers.get_or_insert(had).len());
+    }
+    with(app, |i| f(i.answers.get_or_insert_default()))
+}
+
+/// What a site was told when it asked for this.
+#[cfg(target_os = "macos")]
+pub fn said(app: &Space, site: &str, kind: &str) -> Option<bool> {
+    kept(app, |all| all.get(site)?.get(kind).copied())
+}
+
+/// From now on a site has this answer, or none of its own again.
+#[cfg(target_os = "macos")]
+pub fn keep(app: &Space, site: &str, kind: &str, allow: Option<bool>) -> bool {
+    let text = kept(app, |all| {
+        let its = all.entry(site.to_owned()).or_default();
+        match allow {
+            Some(yes) => its.insert(kind.to_owned(), yes),
+            None => its.remove(kind),
+        };
+        all.retain(|_, its| !its.is_empty());
+        serde_json::to_vec(all).unwrap_or_default()
+    });
+    let Some(at) = dir(app) else { return true };
+    let part = at.join("answers.part");
+    std::fs::create_dir_all(&at)
+        .and_then(|()| std::fs::write(&part, text))
+        .and_then(|()| std::fs::rename(&part, at.join(ANSWERS)))
+        .is_ok()
+}
+
 /// What is chosen, and the sites with an answer of their own. Those are `null` while nothing of
 /// the browser has been open yet: then there is nobody to ask.
+#[cfg(target_os = "macos")]
+pub async fn state(app: &Space) -> Value {
+    let sites: Vec<Value> = kept(app, |all| {
+        let of = |(site, its): (&String, &std::collections::BTreeMap<String, bool>)| {
+            let one = |(kind, allow)| json!({ "site": site, "kind": kind, "allow": allow });
+            its.iter().map(one).collect::<Vec<_>>()
+        };
+        all.iter().flat_map(of).collect()
+    });
+    json!({ "never": never(app), "sites": sites, "kinds": HERE })
+}
+
+/// See above.
+#[cfg(windows)]
 pub async fn state(app: &Space) -> Value {
     let sites = match anyone(app) {
         Some(v) => answers(&v).await,
@@ -137,6 +228,7 @@ pub async fn state(app: &Space) -> Value {
     json!({ "never": never(app), "sites": sites })
 }
 
+#[cfg(windows)]
 async fn answers(v: &Webview) -> Option<Vec<Value>> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Vec<Value>>();
     v.with_webview(move |v| {
@@ -233,35 +325,43 @@ pub async fn answer(
 ) -> Result<(), String> {
     let site = site(text).ok_or("That is not a site's address, such as example.com.")?;
     let kind = kind_of(kind).ok_or("There is no such thing to ask for.")?;
-    let state = match allow {
-        Some(true) => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-        Some(false) => COREWEBVIEW2_PERMISSION_STATE_DENY,
-        None => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+    #[cfg(target_os = "macos")]
+    return match keep(app, &site, kind, allow) {
+        true => Ok(()),
+        false => Err("The browser could not keep that.".into()),
     };
-    let v = anyone(app).ok_or("Open the browser first, then try again.")?;
-    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
-    v.with_webview(move |v| {
-        let tx = Mutex::new(Some(tx));
-        let handler = SetPermissionStateCompletedHandler::create(Box::new(move |done| {
-            if let Some(tx) = lock(&tx).take() {
-                let _ = tx.send(done.is_ok());
-            }
-            Ok(())
-        }));
-        // SAFETY: as in `view::watch`.
-        let _ = unsafe {
-            v.controller()
-                .CoreWebView2()
-                .and_then(|c| c.cast::<ICoreWebView2_13>())
-                .and_then(|c| c.Profile())
-                .and_then(|p| p.cast::<ICoreWebView2Profile4>())
-                .and_then(|p| p.SetPermissionState(kind, &HSTRING::from(site), state, &handler))
+    #[cfg(windows)]
+    {
+        let state = match allow {
+            Some(true) => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+            Some(false) => COREWEBVIEW2_PERMISSION_STATE_DENY,
+            None => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
         };
-    })
-    .map_err(|_| "The browser did not answer.")?;
-    match tokio::time::timeout(std::time::Duration::from_secs(5), rx).await {
-        Ok(Ok(true)) => Ok(()),
-        _ => Err("The browser could not keep that.".into()),
+        let v = anyone(app).ok_or("Open the browser first, then try again.")?;
+        let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+        v.with_webview(move |v| {
+            let tx = Mutex::new(Some(tx));
+            let handler = SetPermissionStateCompletedHandler::create(Box::new(move |done| {
+                if let Some(tx) = lock(&tx).take() {
+                    let _ = tx.send(done.is_ok());
+                }
+                Ok(())
+            }));
+            // SAFETY: as in `view::watch`.
+            let _ = unsafe {
+                v.controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.cast::<ICoreWebView2_13>())
+                    .and_then(|c| c.Profile())
+                    .and_then(|p| p.cast::<ICoreWebView2Profile4>())
+                    .and_then(|p| p.SetPermissionState(kind, &HSTRING::from(site), state, &handler))
+            };
+        })
+        .map_err(|_| "The browser did not answer.")?;
+        match tokio::time::timeout(std::time::Duration::from_secs(5), rx).await {
+            Ok(Ok(true)) => Ok(()),
+            _ => Err("The browser could not keep that.".into()),
+        }
     }
 }
 

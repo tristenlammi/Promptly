@@ -17,6 +17,16 @@ use crate::hello::{ConsentGate, HelloError, HelloStore, RealGate, RealProtector}
 pub const BRIDGE: &str = "web-bridge";
 /// What the page calls to speak to the app.
 const BINDING: &str = "toPromptly";
+/// What the system says it is asked for.
+const ENABLES: &str = match cfg!(target_os = "macos") {
+    // After "Promptly is trying to".
+    true => "unlock your passwords with Touch ID",
+    false => "Unlock your passwords with Windows Hello",
+};
+const UNLOCKS: &str = match cfg!(target_os = "macos") {
+    true => "unlock your passwords",
+    false => "Unlock your passwords",
+};
 /// So that what is kept for this can be opened for nothing else.
 const PURPOSE: &str = "promptly-browser/hello/v1";
 
@@ -25,7 +35,7 @@ pub async fn start(app: &Space) -> Result<(), String> {
     let Some(ext) = with(app, |i| i.extension.clone()) else {
         return Ok(());
     };
-    let page = format!("chrome-extension://{ext}/bridge.html");
+    let page = format!("{}://{ext}/bridge.html", view::EXTENSION);
     let at = app.clone();
     let (own, url) = (page.clone(), page.clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -33,7 +43,7 @@ pub async fn start(app: &Space) -> Result<(), String> {
         let v = window::main(&at)
             .ok_or("no window")?
             .add_child(
-                view::profile(&at, WebviewBuilder::new(at.name(BRIDGE), blank))
+                view::extension(&at, WebviewBuilder::new(at.name(BRIDGE), blank))
                     // It is this page and never another.
                     .on_navigation(move |u| u.as_str() == own || u.as_str() == "about:blank"),
                 LogicalPosition::new(0.0, 0.0),
@@ -60,8 +70,22 @@ pub async fn start(app: &Space) -> Result<(), String> {
     Ok(())
 }
 
+/// Has the page's `toPromptly` come here.
+#[cfg(target_os = "macos")]
+fn listen(app: &Space, v: &tauri::Webview) {
+    let app = app.clone();
+    super::mac::native(v, move |v, here| {
+        super::mac::tools::hear(v, here, None, BINDING, false, move |said| {
+            if let Ok(m) = serde_json::from_str(&said.said) {
+                heard(&app, m);
+            }
+        });
+    });
+}
+
 /// Has the page's `toPromptly` come here. By DevTools: WebView2 does not pass on what an
 /// extension's page posts.
+#[cfg(windows)]
 fn listen(app: &Space, v: &tauri::Webview) {
     use webview2_com::{take_pwstr, DevToolsProtocolEventReceivedEventHandler};
     let app = app.clone();
@@ -98,6 +122,7 @@ fn listen(app: &Space, v: &tauri::Webview) {
 }
 
 /// What the page said, out of what DevTools says of a call.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn called(event: &str) -> Option<Value> {
     let event: Value = serde_json::from_str(event).ok()?;
     if event["name"] != BINDING {
@@ -205,7 +230,7 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
             let own = with(app, |i| i.extension.clone());
             match url.scheme() {
                 "http" | "https" => return Ok(json!(open_tab(app, Some(url), true).await?)),
-                "chrome-extension"
+                view::EXTENSION
                     if url.host_str() == own.as_deref() && url.path() == "/vault.html" =>
                 {
                     let at = url.fragment().map(|f| format!("#{f}"));
@@ -352,9 +377,13 @@ async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     // The one its page is in, which may be Promptly's own.
     let panel = app.panel().map(|v| v.window());
+    #[cfg(windows)]
     let window = (panel.clone())
         .and_then(|w| w.hwnd().ok())
         .map_or(0, |h| h.0 as isize);
+    // The system's own box needs none on a Mac.
+    #[cfg(target_os = "macos")]
+    let window = 0;
     let store = HelloStore {
         // One for the whole app, as there is one vault.
         path: super::profiles::dir(app, super::space::FIRST).join("hello.bin"),
@@ -387,10 +416,8 @@ async fn hello(app: &Space, m: &Value) -> Result<Value, String> {
                     "ok": true, "available": store.available(), "enabled": store.is_enabled(),
                 }))
             }
-            "enable" => store
-                .enable(window, &secret, "Unlock your passwords with Windows Hello")
-                .map(|()| None),
-            "unlock" => store.unlock(window, "Unlock your passwords").map(Some),
+            "enable" => store.enable(window, &secret, ENABLES).map(|()| None),
+            "unlock" => store.unlock(window, UNLOCKS).map(Some),
             "verify" => match store.gate.verify(window, &message) {
                 crate::hello::Verdict::Approved => Ok(None),
                 crate::hello::Verdict::Cancelled => Err(HelloError::Cancelled),

@@ -6,14 +6,25 @@
 //! DPAPI directly and skip the prompt. The vault password stays the root of everything.
 use std::path::PathBuf;
 
+#[cfg(windows)]
 use windows::core::HSTRING;
+#[cfg(windows)]
 use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability};
+#[cfg(windows)]
 use windows::Win32::Foundation::HWND;
+#[cfg(windows)]
 use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
+#[cfg(windows)]
 use windows_future::IAsyncOperation;
 use zeroize::Zeroizing;
 
 use crate::dpapi;
+/// On a Mac (the app's own browser): Touch ID and the keychain, in `app/shell/src-tauri/src/mac/keep.rs`.
+#[cfg(target_os = "macos")]
+pub use crate::dpapi::RealGate;
+
+/// What the person knows it as.
+const NAME: &str = if cfg!(target_os = "macos") { "Touch ID" } else { "Windows Hello" };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Verdict {
@@ -34,8 +45,10 @@ pub trait Protector: Send + Sync {
     fn unprotect(&self, wrapped: &[u8]) -> Result<Zeroizing<Vec<u8>>, String>;
 }
 
+#[cfg(windows)]
 pub struct RealGate;
 
+#[cfg(windows)]
 impl ConsentGate for RealGate {
     fn available(&self) -> bool {
         let check = || -> windows::core::Result<UserConsentVerifierAvailability> { UserConsentVerifier::CheckAvailabilityAsync()?.join() };
@@ -85,9 +98,9 @@ pub enum HelloError {
 impl std::fmt::Display for HelloError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotEnabled => write!(f, "Windows Hello isn't turned on for this vault."),
-            Self::Cancelled => write!(f, "Windows Hello didn't confirm it's you."),
-            Self::Unavailable => write!(f, "Windows Hello isn't available right now. Use your vault password."),
+            Self::NotEnabled => write!(f, "{NAME} isn't turned on for this vault."),
+            Self::Cancelled => write!(f, "{NAME} didn't confirm it's you."),
+            Self::Unavailable => write!(f, "{NAME} isn't available right now. Use your vault password."),
             Self::BadSecret => write!(f, "That isn't a valid unlock secret."),
             Self::Store(e) => write!(f, "Couldn't read the saved unlock: {e}"),
         }

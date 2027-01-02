@@ -26,13 +26,13 @@ pub fn only(engine_url: &str, own_origins: &[String], side: &str) -> String {
 }
 
 /// The script for the page of a private window: only the browser's own calls, and no engine.
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 pub fn private(own_origins: &[String]) -> String {
     let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
     PRIVATE.replace("__OWN__", &own)
 }
 
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 const PRIVATE: &str = r#"(function () {
   "use strict";
   var own = __OWN__;
@@ -51,13 +51,13 @@ const PRIVATE: &str = r#"(function () {
 
 /// For the strip over a page that is booked at (`web/booking/window.rs`): it can ask for what its
 /// own buttons do, and for nothing else.
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 pub fn booking(own_origins: &[String]) -> String {
     let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
     BOOKING.replace("__OWN__", &own)
 }
 
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 const BOOKING: &str = r#"(function () {
   "use strict";
   var own = __OWN__;
@@ -74,7 +74,7 @@ const BOOKING: &str = r#"(function () {
 "#;
 
 /// Script that hands the strip what it shows (already JSON).
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 pub fn booking_is(state: &str) -> String {
     format!("window.dispatchEvent(new CustomEvent(\"pp-shell:booking\", {{ detail: {state} }}));")
 }
@@ -250,7 +250,7 @@ mod tests {
         assert!(!s.contains("__URL__") && !s.contains("__OWN__"));
     }
 
-    #[cfg(all(windows, feature = "browser"))]
+    #[cfg(has_browser)]
     #[test]
     fn a_private_window_is_told_of_no_engine() {
         let s = private(&["http://tauri.localhost".into()]);

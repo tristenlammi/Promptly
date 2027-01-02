@@ -19,6 +19,18 @@ pub fn asked(args: &[String]) -> Option<Url> {
     crate::checks::external_url(first).or_else(|| saved_page(Path::new(first)))
 }
 
+/// What macOS hands over, which is as little to be trusted.
+#[cfg(target_os = "macos")]
+pub fn handed(url: &Url) -> Option<Url> {
+    crate::checks::external_url(url.as_str()).or_else(|| saved_page(&url.to_file_path().ok()?))
+}
+
+/// Opens it in the browser, in front.
+pub fn opens(app: &tauri::AppHandle, url: Url) {
+    crate::apart::front(app, crate::apart::Side::Browser);
+    crate::web::open_link(app, url);
+}
+
 fn saved_page(path: &Path) -> Option<Url> {
     let url = Url::from_file_path(path).ok()?;
     (is_saved_page(&url) && path.is_file()).then_some(url)
@@ -55,6 +67,51 @@ pub fn is_default() -> Option<bool> {
             k.get_value::<String, _>("ProgId").ok()
         });
     Some(chosen.is_some_and(|c| c.eq_ignore_ascii_case(PAGES)))
+}
+
+/// See above. `None` for one that is not in an app's folder: macOS knows only those.
+#[cfg(target_os = "macos")]
+pub fn is_default() -> Option<bool> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSBundle, NSString, NSURL};
+    NSBundle::mainBundle().bundleIdentifier()?;
+    let own = NSBundle::mainBundle().bundleURL().path()?;
+    let any = NSURL::URLWithString(&NSString::from_str("https://example.org"))?;
+    let now = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&any);
+    let now = now.and_then(|u| u.path());
+    Some(now.is_some_and(|now| now.to_string() == own.to_string()))
+}
+
+/// Has macOS ask the person whether this is to be their browser.
+#[cfg(target_os = "macos")]
+pub async fn choose() -> Result<(), String> {
+    use block2::RcBlock;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSBundle, NSError, NSString};
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    {
+        let tx = std::sync::Mutex::new(Some(tx));
+        let done = RcBlock::new(move |e: *mut NSError| {
+            // SAFETY: an error, or nothing, for the length of this call.
+            let why = unsafe { e.as_ref() }.map(|e| e.localizedDescription().to_string());
+            if let Some(tx) = crate::state::lock(&tx).take() {
+                let _ = tx.send(why);
+            }
+        });
+        // One of the two stands for both.
+        NSWorkspace::sharedWorkspace()
+            .setDefaultApplicationAtURL_toOpenURLsWithScheme_completionHandler(
+                &NSBundle::mainBundle().bundleURL(),
+                &NSString::from_str("http"),
+                Some(&done),
+            );
+    }
+    // The person may take their time, or say no: that is no error of the app's.
+    let wait = std::time::Duration::from_secs(120);
+    if let Ok(Ok(Some(why))) = tokio::time::timeout(wait, rx).await {
+        tracing::info!("not the default browser: {why}");
+    }
+    Ok(())
 }
 
 /// Opens Windows' settings where it can be chosen. Settings is ended first: it stays around after

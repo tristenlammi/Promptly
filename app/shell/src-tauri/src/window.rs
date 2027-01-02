@@ -45,7 +45,7 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
             window_state::MIN_HEIGHT as f64,
         )
         // The buttons of the window come with the browser side (`SideSwitch.tsx`).
-        .decorations(cfg!(not(all(windows, feature = "browser"))))
+        .decorations(cfg!(not(all(windows, has_browser))))
         .shadow(true)
         .visible(false)
         .data_directory(shell.webview_dir())
@@ -265,12 +265,20 @@ pub fn as_on_a_mac<'a>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
     keeps: &std::path::Path,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    builder
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true)
+    with_buttons(builder)
         .data_store_identifier(store(keeps))
         // Nothing on the app's own page listens or looks.
         .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+}
+
+/// See above, without the last.
+#[cfg(target_os = "macos")]
+pub fn with_buttons<'a>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
 }
 
 /// A Mac keeps the cookies and the rest of a page not in a folder that is named, but under a
@@ -286,10 +294,10 @@ pub fn store(folder: &std::path::Path) -> [u8; 16] {
 
 /// A Mac's three buttons back in their place (`mac/buttons.rs`).
 #[cfg(target_os = "macos")]
-pub fn settle(app: &AppHandle, label: &'static str) {
-    let on = app.clone();
+pub fn settle(app: &AppHandle, label: &str) {
+    let (on, label) = (app.clone(), label.to_owned());
     let _ = app.run_on_main_thread(move || {
-        let Some(window) = on.get_window(label).and_then(|w| w.ns_window().ok()) else {
+        let Some(window) = on.get_window(&label).and_then(|w| w.ns_window().ok()) else {
             return;
         };
         // SAFETY: on the main thread, where windows live; this one is there for this call.
@@ -323,7 +331,7 @@ pub fn browser_args() -> String {
 
 /// The last private window was closed. With this one closed before it, and nothing to stay in the
 /// tray for, the app ends.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub fn left_alone(app: &AppHandle) {
     let seen = main(app).is_some_and(|w| w.is_visible().unwrap_or(true));
     if !seen

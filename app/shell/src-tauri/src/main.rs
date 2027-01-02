@@ -19,14 +19,15 @@ mod commands;
 mod data_dir;
 // Windows Hello and what it keeps, shared with Promptly Passwords for Windows. One source: this
 // is what stands between a stranger at the keyboard and the vault.
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 #[rustfmt::skip]
-#[path = "../../../../passwords/desktop/native/src/dpapi.rs"]
+#[cfg_attr(windows, path = "../../../../passwords/desktop/native/src/dpapi.rs")]
+#[cfg_attr(target_os = "macos", path = "mac/keep.rs")]
 mod dpapi;
 mod engine;
 #[cfg(test)]
 mod frontend;
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 #[rustfmt::skip]
 #[path = "../../../../passwords/desktop/native/src/hello.rs"]
 #[allow(dead_code)]
@@ -51,9 +52,9 @@ mod sizes;
 mod state;
 mod tray;
 mod update;
-#[cfg(all(windows, feature = "browser"))]
+#[cfg(has_browser)]
 mod web;
-#[cfg(not(all(windows, feature = "browser")))]
+#[cfg(not(has_browser))]
 #[path = "web_none.rs"]
 mod web;
 mod window;
@@ -64,7 +65,7 @@ use tauri::{Manager, RunEvent};
 use crate::state::Shell;
 
 /// For the tests in `hello`, which come with it.
-#[cfg(all(test, windows, feature = "browser"))]
+#[cfg(all(test, has_browser))]
 fn random_token() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static LAST: AtomicU32 = AtomicU32::new(0);
@@ -106,10 +107,7 @@ fn main() {
             tracing::info!("a second launch: bringing this one forward");
             match (apart::asked(&args), links::asked(&args)) {
                 (Some(what), _) => apart::open_asked(app, what),
-                (None, Some(url)) => {
-                    apart::front(app, apart::Side::Browser);
-                    web::open_link(app, url);
-                }
+                (None, Some(url)) => links::opens(app, url),
                 (None, None) => window::show_front(app),
             }
         }));
@@ -273,6 +271,12 @@ fn main() {
             has_visible_windows: false,
             ..
         } => window::show_front(app),
+        // A link in another app, and this is the person's browser; or a saved page.
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => urls
+            .iter()
+            .filter_map(links::handed)
+            .for_each(|url| links::opens(app, url)),
         _ => {}
     });
 }

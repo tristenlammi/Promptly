@@ -39,7 +39,7 @@ use crate::state::{lock, Shell};
 use crate::{init_script, tray, update, window};
 
 /// The web view's label. The app's own page is `window::MAIN`; both are in that one window.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(unused_imports))]
+#[cfg_attr(not(has_browser), allow(unused_imports))]
 pub use bridge::in_app_path;
 
 pub const PANE: &str = "promptly";
@@ -282,7 +282,7 @@ pub fn tell(app: &AppHandle) {
 /// The folder a server's cookies are kept in: letters, digits, dots and dashes only.
 /// The chosen server's address and the folder its sign-in is kept in, for the browser's tabs
 /// that show one of its apps.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub fn at_home(app: &AppHandle) -> Option<(Url, std::path::PathBuf)> {
     let shell = app.state::<Shell>();
     let origin = lock(&shell.promptly.settings).server.clone()?;
@@ -439,7 +439,7 @@ pub fn arrange(app: &AppHandle) {
 }
 
 /// Whether the server's page around the vault is dark.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub fn vault_dark(app: &AppHandle) -> Option<bool> {
     vault_at(app)?;
     lock(&app.state::<Shell>().promptly.live).vault?.dark()
@@ -779,7 +779,7 @@ fn go(app: &AppHandle, to: Url) {
 }
 
 /// Its web view is of no use any more (`web/alive.rs`): away with it, and `again` for a new one.
-#[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+#[cfg_attr(not(has_browser), allow(dead_code))]
 pub async fn lost(app: &AppHandle, again: bool) {
     let shell = app.state::<Shell>();
     {

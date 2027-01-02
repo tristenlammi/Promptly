@@ -61,7 +61,18 @@ const COMMANDS: &[&str] = &[
 /// The icons of the browser and of Projects, beside the program's own (`src/marks.rs`).
 const MARKS: [(u16, &str); 2] = [(40001, "icons/browser.ico"), (40002, "icons/projects.ico")];
 
+/// The browser side is there on Windows and on a Mac, unless it was left out.
+fn browser() {
+    println!("cargo:rustc-check-cfg=cfg(has_browser)");
+    let system = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let wanted = std::env::var_os("CARGO_FEATURE_BROWSER").is_some();
+    if wanted && ["windows", "macos"].contains(&system.as_str()) {
+        println!("cargo:rustc-cfg=has_browser");
+    }
+}
+
 fn main() {
+    browser();
     let ui_dist = Path::new(frontend::UI_DIST);
     let choice = frontend::choose(ui_dist);
     // Build again when the UI is built (or removed). Watching `ui/` while `dist` is missing

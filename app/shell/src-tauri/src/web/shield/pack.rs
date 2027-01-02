@@ -22,9 +22,13 @@ const MOST_BYTES: u64 = 200 * 1024 * 1024;
 /// Where the archive is: beside the program, or in the source it was built from.
 pub fn archive() -> Option<PathBuf> {
     let name = format!("uBOLite_{VERSION}.chromium.zip");
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.join("shield").join(&name)));
+    let beside = std::env::current_exe().ok().and_then(|e| {
+        e.parent().map(|p| {
+            p.join(super::super::passwords::BESIDE)
+                .join("shield")
+                .join(&name)
+        })
+    });
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../shield")
         .join(&name);

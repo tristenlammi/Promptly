@@ -21,7 +21,7 @@ harness = false
 # the UI's dev server at `devUrl` instead. See ../README.md.
 default = ["custom-protocol", "browser"]
 custom-protocol = ["tauri/custom-protocol"]
-# The browser side. It is there on Windows only: elsewhere this does nothing.
+# The browser side, on Windows and on a Mac (`has_browser` in build.rs). On Linux this does nothing.
 browser = []
 
 [build-dependencies]
@@ -74,19 +74,25 @@ rfd = "0.15"
 webview2-com = "=0.39.1"
 windows-core = "0.62"
 windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_System_RemoteDesktop", "Win32_System_WinRT", "Win32_Security_Cryptography", "Foundation", "Foundation_Collections", "Media_Control", "Security_Credentials_UI", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Storage_EnhancedStorage", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
+# Windows Hello, whose code is shared with Promptly Passwords for Windows (`hello` in main.rs).
+windows-future = "0.3"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # The browser's history, and that of other browsers. The same versions as the engine's database.
 rusqlite = { version = "0.37", features = ["bundled"] }
 memchr = "2"
-# Windows Hello, whose code is shared with Promptly Passwords for Windows (`hello` in main.rs).
-windows-future = "0.3"
 zeroize = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { version = "0.15", default-features = false }
+# What unlocks the vault with Touch ID is kept locked with a key in the keychain (`mac/keep.rs`).
+aes-gcm = "0.10"
+security-framework = "3"
 # What the system itself is asked (`mac/`). The same versions Tauri uses.
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
 objc2-foundation = "0.3"
 objc2-service-management = "0.3"
 objc2-user-notifications = "0.3"

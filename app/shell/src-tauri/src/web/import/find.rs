@@ -52,6 +52,13 @@ impl Roots {
         if cfg!(debug_assertions) {
             return var("PP_IMPORT_ROOT").map(|r| Self::under(&r));
         }
+        #[cfg(target_os = "macos")]
+        {
+            let all = var("HOME")?.join("Library/Application Support");
+            let (local, roaming) = (all.clone(), all);
+            return Some(Self { local, roaming });
+        }
+        #[cfg(windows)]
         Some(Self {
             local: var("LOCALAPPDATA")?,
             roaming: var("APPDATA")?,
@@ -66,6 +73,19 @@ impl Roots {
     }
 }
 
+/// Their names, and where each has its profiles.
+#[cfg(target_os = "macos")]
+const CHROMIUM: &[(&str, &str, &[&str])] = &[
+    ("chrome", "Chrome", &["Google", "Chrome"]),
+    ("edge", "Edge", &["Microsoft Edge"]),
+    ("brave", "Brave", &["BraveSoftware", "Brave-Browser"]),
+];
+#[cfg(target_os = "macos")]
+const FIREFOX: &[&str] = &["Firefox"];
+
+#[cfg(windows)]
+const FIREFOX: &[&str] = &["Mozilla", "Firefox"];
+#[cfg(windows)]
 const CHROMIUM: &[(&str, &str, &[&str])] = &[
     ("chrome", "Chrome", &["Google", "Chrome", "User Data"]),
     ("edge", "Edge", &["Microsoft", "Edge", "User Data"]),
@@ -83,7 +103,7 @@ pub fn find(roots: &Roots) -> Vec<Source> {
         let names = chromium_names(&at);
         all.extend(sources(id, browser, Kind::Chromium, names));
     }
-    let at = roots.roaming.join("Mozilla").join("Firefox");
+    let at = FIREFOX.iter().fold(roots.roaming.clone(), |p, s| p.join(s));
     let names = std::fs::read(at.join("profiles.ini"))
         .map(|ini| firefox_names(&at, &String::from_utf8_lossy(&ini)))
         .unwrap_or_default();

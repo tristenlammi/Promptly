@@ -113,7 +113,7 @@ async fn ask(app: &Space, id: u32) -> Option<Playing> {
     let title = Some(text("title"))
         .filter(|t| !t.is_empty())
         .unwrap_or(page.clone());
-    let keys = keys(vec![title.clone(), page], None).await;
+    let keys = keys(app, id, vec![title.clone(), page], None).await;
     Some(Playing {
         id,
         title,
@@ -138,7 +138,7 @@ pub async fn run(app: &Space, what: &str) -> Result<Value, String> {
                 Some(v) => evaluate(&v, TURN).await == Ok(json!(true)),
                 None => false,
             };
-            if !done && keys(names, Some(Key::Turn)).await.is_none() {
+            if !done && keys(app, now.id, names, Some(Key::Turn)).await.is_none() {
                 return Err("The page doesn't let itself be paused from here.".into());
             }
             with(app, |i| {
@@ -148,7 +148,7 @@ pub async fn run(app: &Space, what: &str) -> Result<Value, String> {
             });
         }
         "next" => {
-            keys(names, Some(Key::Next)).await;
+            keys(app, now.id, names, Some(Key::Next)).await;
         }
         "away" => with(app, |i| {
             if let Some(p) = &mut i.playing {
@@ -177,9 +177,24 @@ enum Key {
     Next,
 }
 
+/// What a page lets be done by itself with a media key (`mac/page.js`). Says whether there is a
+/// next one; `None`: it has no such thing.
+#[cfg(target_os = "macos")]
+async fn keys(app: &Space, id: u32, _: Vec<String>, press: Option<Key>) -> Option<bool> {
+    let what = match press {
+        None => "null",
+        Some(Key::Turn) => "\"turn\"",
+        Some(Key::Next) => "\"nexttrack\"",
+    };
+    let v = app.get_webview(&label(id))?;
+    let script = format!("globalThis.promptlyKeys?.({what}) ?? null");
+    evaluate(&v, &script).await.ok()?.as_bool()
+}
+
 /// Among what plays on this computer, the one with one of these names that is this app's. Presses
 /// a key for it. Says whether there is a next one; `None`: Windows knows of no such thing.
-async fn keys(names: Vec<String>, press: Option<Key>) -> Option<bool> {
+#[cfg(windows)]
+async fn keys(_: &Space, _: u32, names: Vec<String>, press: Option<Key>) -> Option<bool> {
     let find = move || -> windows_core::Result<Option<bool>> {
         use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as All;
         for one in All::RequestAsync()?.join()?.GetSessions()? {
@@ -210,6 +225,7 @@ async fn keys(names: Vec<String>, press: Option<Key>) -> Option<bool> {
 }
 
 /// Another browser may play a song of the same name.
+#[cfg(windows)]
 fn is_ours(app: &str) -> bool {
     let app = app.to_ascii_lowercase();
     app.contains("promptly") || app.contains("webview")
@@ -233,7 +249,9 @@ mod tests {
         assert!(shown(&None).is_none());
         assert!(shown(&Some(one(true))).is_none());
         assert_eq!(shown(&Some(one(false))).map(|p| p.id), Some(1));
+        #[cfg(windows)]
         assert!(is_ours("org.promptly.projects") && is_ours("MSEdgeWebView2.exe"));
+        #[cfg(windows)]
         assert!(!is_ours("Chrome") && !is_ours("Spotify.exe"));
     }
 }

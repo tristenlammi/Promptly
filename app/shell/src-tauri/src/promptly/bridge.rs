@@ -204,7 +204,7 @@ pub struct Room {
 }
 
 impl Room {
-    #[cfg_attr(not(all(windows, feature = "browser")), allow(dead_code))]
+    #[cfg_attr(not(has_browser), allow(dead_code))]
     pub fn dark(&self) -> Option<bool> {
         self.dark
     }

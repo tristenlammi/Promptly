@@ -11,16 +11,21 @@
 
 mod address;
 mod agent;
+#[cfg_attr(target_os = "macos", path = "mac/alive.rs")]
 mod alive;
 mod booking;
 mod borrow;
 mod bridge;
 mod clean;
+#[cfg_attr(target_os = "macos", path = "mac/find.rs")]
 mod find;
 mod history;
 mod import;
 mod keep;
 mod kin;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg_attr(target_os = "macos", path = "mac/menu.rs")]
 mod menu;
 mod passwords;
 mod peek;
@@ -29,10 +34,12 @@ mod private;
 mod profiles;
 mod search;
 mod select;
+#[cfg_attr(target_os = "macos", path = "mac/session.rs")]
 mod session;
 mod shield;
 mod sites;
 mod space;
+#[cfg_attr(target_os = "macos", path = "mac/stack.rs")]
 mod stack;
 mod start;
 mod sync;
@@ -163,6 +170,9 @@ struct Inner {
     gone: bool,
     /// What no site may ask for (`sites.rs`), once it was read.
     never: Option<Vec<&'static str>>,
+    /// What sites were told when they asked (`sites.rs`). Elsewhere the engine keeps it.
+    #[cfg(target_os = "macos")]
+    answers: Option<sites::Answers>,
     /// The tab whose page was last pressed, and with which button (`view::pressed`).
     pressed: Option<(u32, u8)>,
     /// Tabs whose page is now an empty one, as the real one did not come (`trouble`).
@@ -496,6 +506,11 @@ pub fn resized(app: &AppHandle) {
 
 /// The window went elsewhere on the screen. The framework tells only its first web view; the
 /// others would go on opening their lists, and at times drawing, where the window was.
+#[cfg(target_os = "macos")]
+pub fn moved(_: &AppHandle) {}
+
+/// See above.
+#[cfg(windows)]
 pub fn moved(app: &AppHandle) {
     for v in app.webviews().into_values() {
         let _ = v.with_webview(|v| {
@@ -583,6 +598,10 @@ fn arrange(app: &Space) {
     let Some(main) = window::main(app) else {
         return;
     };
+    // WebKit has the page in a window of its own now, and gives it back as it was.
+    if cfg!(target_os = "macos") && with(app, |i| i.full.is_some()) {
+        return;
+    }
     let Ok(size) = main.inner_size() else { return };
     let whole = |id| Pane {
         id,
@@ -698,6 +717,8 @@ fn arrange(app: &Space) {
         with(app, |i| i.stacked = Some(new));
     }
     agent::lie_below(app);
+    #[cfg(target_os = "macos")]
+    mac::extend::shown(app);
 }
 
 // ---- what the page asks -----------------------------------------------------------------------------
@@ -1025,19 +1046,7 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             }
         }
         "reload" => {
-            let again = which.and_then(|id| trouble::again(app, id));
-            // Its engine ended, and it was not made again by itself.
-            if let (None, Some(id)) = (&view, which) {
-                make(app, id).await?;
-                arrange(app);
-                change(app, id, |t| t.trouble = None);
-            }
-            if let Some(v) = view {
-                let _ = match again {
-                    Some(url) => v.navigate(url),
-                    None => v.reload(),
-                };
-            }
+            once_more(app, which).await?;
         }
         "stop" => {
             if let Some(v) = view {
@@ -1397,6 +1406,16 @@ pub async fn vault_moved(app: &AppHandle, opened: bool, at: Option<&str>) -> Res
 }
 
 /// Over Promptly's page it is as light or dark as that; elsewhere, as the app.
+#[cfg(target_os = "macos")]
+async fn vault_look(app: &Space) {
+    let dark = crate::promptly::vault_dark(app).or_else(|| with(app, |i| i.dark));
+    if let (Some(v), Some(dark)) = (app.panel(), dark) {
+        view::look(&v, dark);
+    }
+}
+
+/// See above.
+#[cfg(windows)]
 async fn vault_look(app: &Space) {
     let features = match crate::promptly::vault_dark(app) {
         Some(dark) => json!([
@@ -1500,12 +1519,17 @@ async fn start(app: &Space) -> Result<(), String> {
             .collect();
         (i.book.shown(), pinned)
     });
+    // WebKit forgets its extensions with every start. That takes half a second, and the first
+    // pages would else be loaded twice.
+    #[cfg(target_os = "macos")]
+    shield::start_soon(app).await;
     for id in first {
         make_locked(app, id).await?;
     }
     drop(one);
     arrange(app);
     tell(app);
+    #[cfg(windows)]
     shield::start(app);
     start_bridge(app).await;
     sync::start(app);
@@ -1593,6 +1617,9 @@ async fn start_vault(app: &Space) -> Result<(), String> {
     if with(app, |i| i.panel_made || i.gone) {
         return Ok(());
     }
+    // On a Mac its pages are let in only once it is there.
+    #[cfg(target_os = "macos")]
+    let ext = passwords::load_extension(app).await;
     let at = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let blank = WebviewUrl::External("about:blank".parse().map_err(|_| "blank")?);
@@ -1600,7 +1627,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
         let v = window::main(&at)
             .ok_or("no window")?
             .add_child(
-                view::profile(&at, WebviewBuilder::new(at.name(PANEL), blank))
+                view::extension(&at, WebviewBuilder::new(at.name(PANEL), blank))
                     .zoom_hotkeys_enabled(cfg!(windows))
                     .on_new_window(move |url, f| view::new_window(&own, None, url, f))
                     .on_document_title_changed(move |_, title| {
@@ -1621,6 +1648,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())??;
     view::theme(app);
+    #[cfg(windows)]
     let ext = passwords::load_extension(app).await;
     tracing::info!(loaded = ext.is_ok(), "the Passwords extension");
     if let Err(e) = &ext {
@@ -1809,8 +1837,29 @@ async fn close_tab(app: &Space, id: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// The tab's page, loaded again.
+async fn once_more(app: &Space, which: Option<u32>) -> Result<(), String> {
+    let view = which.and_then(|id| app.get_webview(&label(id)));
+    let again = which.and_then(|id| trouble::again(app, id));
+    // Its engine ended, and it was not made again by itself.
+    if let (None, Some(id)) = (&view, which) {
+        make(app, id).await?;
+        arrange(app);
+        change(app, id, |t| t.trouble = None);
+    }
+    if let Some(v) = view {
+        let _ = match again {
+            Some(url) => v.navigate(url),
+            None => v.reload(),
+        };
+    }
+    Ok(())
+}
+
 fn drop_view(app: &Space, id: u32) {
     history::gone(app, id);
+    #[cfg(target_os = "macos")]
+    mac::extend::closed(app, id);
     if let Some(v) = app.get_webview(&label(id)) {
         let _ = v.hide();
         let _ = v.close();
@@ -1966,6 +2015,37 @@ async fn rest(app: &Space, id: u32) {
 }
 
 /// How much of the computer's memory is in use, in percent.
+#[cfg(target_os = "macos")]
+fn memory_used() -> u32 {
+    extern "C" {
+        fn sysctlbyname(
+            name: *const std::ffi::c_char,
+            old: *mut std::ffi::c_void,
+            size: *mut usize,
+            new: *mut std::ffi::c_void,
+            more: usize,
+        ) -> i32;
+    }
+    // How much is left as the system itself counts it: what it could take back at once is free.
+    let (mut free, mut size) = (0u32, std::mem::size_of::<u32>());
+    // SAFETY: fills in a number of the size it is told.
+    let done = unsafe {
+        sysctlbyname(
+            c"kern.memorystatus_level".as_ptr(),
+            (&raw mut free).cast(),
+            &raw mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    match done {
+        0 => 100u32.saturating_sub(free),
+        _ => 0,
+    }
+}
+
+/// See above.
+#[cfg(windows)]
 fn memory_used() -> u32 {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut m = MEMORYSTATUSEX {

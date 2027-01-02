@@ -25,7 +25,8 @@ use tokio::sync::oneshot;
 use url::Url;
 
 use super::{address, dir, site_of, view, with, Space};
-use follow::{keepable, Follow, Kind, Note, Step, Visit as Seen};
+use follow::{keepable, Follow, Note, Visit as Seen};
+pub use follow::{Kind, Step};
 use index::Index;
 use store::{Span, Store};
 
@@ -162,7 +163,7 @@ fn send(app: &Space, folder: PathBuf, what: Told) {
     let _ = ear.send((app.clone(), folder, what));
 }
 
-fn step(app: &Space, id: u32, step: Step) {
+pub fn step(app: &Space, id: u32, step: Step) {
     tell(app, Told::Step(id, step));
 }
 
@@ -251,6 +252,7 @@ fn read_keep(folder: &std::path::Path) -> Keep {
 
 /// Follows a tab: how each load began and whether it came to anything, and what changes without
 /// one.
+#[cfg(windows)]
 pub fn follow(
     app: &Space,
     core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
@@ -358,6 +360,7 @@ pub fn follow(
     Ok(())
 }
 
+#[cfg(windows)]
 fn title_of(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) -> String {
     let mut title = windows_core::PWSTR::null();
     // SAFETY: as in `follow`; the text is the web view's to give and ours to free.

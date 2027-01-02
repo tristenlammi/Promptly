@@ -77,7 +77,7 @@ impl Side {
     pub fn is_there(self, app: &AppHandle) -> bool {
         match self {
             Side::Promptly => true,
-            Side::Browser => cfg!(all(windows, feature = "browser")),
+            Side::Browser => cfg!(has_browser),
             Side::Projects => promptly::projects_on(app),
         }
     }
@@ -433,7 +433,7 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
                 window_state::MIN_WIDTH as f64,
                 window_state::MIN_HEIGHT as f64,
             )
-            .decorations(cfg!(not(all(windows, feature = "browser"))))
+            .decorations(cfg!(not(all(windows, has_browser))))
             .shadow(true)
             .visible(false)
             .data_directory(shell.webview_dir())

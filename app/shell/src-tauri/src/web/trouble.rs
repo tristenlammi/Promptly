@@ -9,15 +9,19 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde::Serialize;
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 use url::Url;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     take_pwstr, ClearServerCertificateErrorActionsCompletedHandler, ContentLoadingEventHandler,
     NavigationCompletedEventHandler, NavigationStartingEventHandler, ProcessFailedEventHandler,
     ServerCertificateErrorDetectedEventHandler,
 };
+#[cfg(windows)]
 use windows_core::{Interface, BOOL, PWSTR};
 
 use super::{change, dir, label, load, site_of, with, Space};
@@ -127,10 +131,132 @@ fn ends(status: i32, http: i32, blank: bool, may_try: bool) -> Ends {
     }
 }
 
+/// A tab is on its way to a page. `no`: the browser itself has stopped it.
+pub fn begins(app: &Space, id: u32, nav: u64, to: String, posts: bool, no: bool) {
+    // From here on, not only once the first of it arrives.
+    if !no && (to.starts_with("http") || to.starts_with("file")) {
+        change(app, id, |t| t.loading = true);
+    }
+    with(app, |i| {
+        i.stopped.remove(&id);
+        i.going.insert(id, Going { nav, to, posts, no });
+    });
+}
+
+/// The first of it is there.
+pub fn comes(app: &Space, id: u32) {
+    with(app, |i| i.failed.remove(&id));
+    over(app, id);
+}
+
+/// A load is over. `status`: what went wrong, as in `kind_of`; `http`: what the server said.
+/// `held`: whether the page the tab was at is still there, asked only when this one did not come;
+/// it is told whether the engine put an empty page in its place.
+pub fn ended(
+    app: &Space,
+    id: u32,
+    nav: u64,
+    good: bool,
+    status: i32,
+    http: i32,
+    held: impl FnOnce(bool) -> bool,
+) {
+    // Another is under way by now, and this one is no longer what the tab is about.
+    if with(app, |i| i.going.get(&id).is_some_and(|g| g.nav != nav)) {
+        if with(app, |i| i.book.get(id).is_some_and(|t| !t.loading)) {
+            change(app, id, |t| t.loading = true);
+        }
+        return;
+    }
+    let going = with(app, |i| i.going.remove(&id));
+    // A server can say no with a page of its own, which is shown as it is.
+    let blank = with(app, |i| i.failed.remove(&id));
+    if with(app, |i| i.book.get(id).is_some_and(|t| t.loading)) {
+        change(app, id, |t| t.loading = false);
+    }
+    if good || (!blank && !(1..=15).contains(&status)) {
+        with(app, |i| i.tried.remove(&id));
+        over(app, id);
+        return;
+    }
+    // One that was stopped for its certificate says only that it was stopped.
+    let met = with(app, |i| i.stopped.remove(&id));
+    let status = met.unwrap_or(status);
+    let (posts, no) = going.as_ref().map_or((false, false), |g| (g.posts, g.no));
+    // One that began before it was followed is known by where the tab was sent.
+    let to = going
+        .map(|g| g.to)
+        .or_else(|| with(app, |i| Some(i.book.get(id)?.url.clone())));
+    let once = with(app, |i| i.tried.get(&id) == to.as_ref());
+    tracing::debug!(status, http, blank, "a page did not come");
+    let (kind, why) = match (ends(status, http, blank, !posts && !once), to.clone()) {
+        (Ends::Quiet, _) => return,
+        (Ends::Dropped, to) => {
+            return dropped(app, id, to.filter(|_| status == 9 && !no && !posts));
+        }
+        (Ends::Again, Some(to)) => return once_more(app, id, to),
+        (Ends::Again, None) => ("cut", None),
+        (Ends::Told(kind, why), _) => (kind, why),
+    };
+    with(app, |i| i.tried.remove(&id));
+    let held = held(blank);
+    let status = (kind == "http").then_some(http);
+    change(app, id, |t| {
+        t.loading = false;
+        // Tried again: the page under it is still the same.
+        if let Some(had) = t.trouble.take().filter(|b| b.held && held) {
+            t.title = had.title;
+        }
+        let url = to.unwrap_or_else(|| t.url.clone());
+        let host = Url::parse(&url).ok().and_then(|u| site_of(&u));
+        let title = std::mem::replace(&mut t.title, host.unwrap_or_default());
+        t.trouble = Some(Trouble {
+            kind,
+            why,
+            status,
+            url,
+            held,
+            title,
+        });
+    });
+}
+
+/// The process of its page ended by itself.
+pub fn crashes(app: &Space, id: u32) {
+    tracing::warn!("the page of a tab stopped working");
+    with(app, |i| i.going.remove(&id));
+    change(app, id, |t| {
+        t.loading = false;
+        t.trouble = Some(Trouble::crashed(&t.url));
+    });
+}
+
+/// Whether this certificate of a site, which the system does not trust, was let pass by the
+/// person, or is now.
+pub fn trusts(app: &Space, site: &str, print: impl FnOnce() -> Option<String>) -> bool {
+    let now = with(app, |i| i.trusting.take_if(|s| *s == site)).is_some();
+    if !now && !kept(app, |c| c.contains_key(site)) {
+        return false;
+    }
+    let Some(print) = print() else { return false };
+    let fine = kept(app, |c| {
+        if now {
+            c.insert(site.to_owned(), print.clone());
+        }
+        c.get(site) == Some(&print)
+    });
+    if now {
+        let _ = write(app);
+    }
+    tracing::debug!(fine, "a certificate does not hold");
+    fine
+}
+
 /// Follows a tab's web view. Called on its own thread.
 ///
 /// # Safety
 /// `core` must be the web view of tab `id`, on the thread it was made on.
+#[cfg(windows)]
 pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core::Result<()> {
     let mut token = 0i64;
     core.Settings()?.SetIsBuiltInErrorPageEnabled(false)?;
@@ -147,15 +273,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             let _ = args
                 .RequestHeaders()
                 .and_then(|h| h.Contains(windows_core::w!("Content-Type"), &mut posts));
-            // From here on, not only once the first of it arrives.
-            if !no.as_bool() && (to.starts_with("http") || to.starts_with("file")) {
-                change(&at, id, |t| t.loading = true);
-            }
-            with(&at, |i| {
-                i.stopped.remove(&id);
-                let (posts, no) = (posts.as_bool(), no.as_bool());
-                i.going.insert(id, Going { nav, to, posts, no });
-            });
+            begins(&at, id, nav, to, posts.as_bool(), no.as_bool());
             Ok(())
         })),
         &mut token,
@@ -169,8 +287,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             if bad.as_bool() {
                 with(&at, |i| i.failed.insert(id));
             } else {
-                with(&at, |i| i.failed.remove(&id));
-                over(&at, id);
+                comes(&at, id);
             }
             Ok(())
         })),
@@ -192,69 +309,11 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             }
             let mut nav = 0;
             args.NavigationId(&mut nav)?;
-            // Another is under way by now, and this one is no longer what the tab is about.
-            if with(&at, |i| i.going.get(&id).is_some_and(|g| g.nav != nav)) {
-                if with(&at, |i| i.book.get(id).is_some_and(|t| !t.loading)) {
-                    change(&at, id, |t| t.loading = true);
-                }
-                return Ok(());
-            }
-            let going = with(&at, |i| i.going.remove(&id));
-            // A server can say no with a page of its own, which is shown as it is.
-            let blank = with(&at, |i| i.failed.remove(&id));
-            if with(&at, |i| i.book.get(id).is_some_and(|t| t.loading)) {
-                change(&at, id, |t| t.loading = false);
-            }
-            if good.as_bool() || (!blank && !(1..=15).contains(&status.0)) {
-                with(&at, |i| i.tried.remove(&id));
-                over(&at, id);
-                return Ok(());
-            }
-            // One that was stopped for its certificate says only that it was stopped.
-            let met = with(&at, |i| i.stopped.remove(&id));
-            let status = met.unwrap_or(status.0);
-            let (posts, no) = going.as_ref().map_or((false, false), |g| (g.posts, g.no));
-            // One that began before it was followed is known by where the tab was sent.
-            let to = going
-                .map(|g| g.to)
-                .or_else(|| with(&at, |i| Some(i.book.get(id)?.url.clone())));
-            let once = with(&at, |i| i.tried.get(&id) == to.as_ref());
-            tracing::debug!(status, http, blank, "a page did not come");
-            let (kind, why) = match (ends(status, http, blank, !posts && !once), to.clone()) {
-                (Ends::Quiet, _) => return Ok(()),
-                (Ends::Dropped, to) => {
-                    dropped(&at, id, to.filter(|_| status == 9 && !no && !posts));
-                    return Ok(());
-                }
-                (Ends::Again, Some(to)) => {
-                    once_more(&at, id, to);
-                    return Ok(());
-                }
-                (Ends::Again, None) => ("cut", None),
-                (Ends::Told(kind, why), _) => (kind, why),
-            };
-            with(&at, |i| i.tried.remove(&id));
-            let mut s = PWSTR::null();
-            core.Source(&mut s)?;
-            let held = !blank && take_pwstr(s) != "about:blank";
-            let status = (kind == "http").then_some(http);
-            change(&at, id, |t| {
-                t.loading = false;
-                // Tried again: the page under it is still the same.
-                if let Some(had) = t.trouble.take().filter(|b| b.held && held) {
-                    t.title = had.title;
-                }
-                let url = to.unwrap_or_else(|| t.url.clone());
-                let host = Url::parse(&url).ok().and_then(|u| site_of(&u));
-                let title = std::mem::replace(&mut t.title, host.unwrap_or_default());
-                t.trouble = Some(Trouble {
-                    kind,
-                    why,
-                    status,
-                    url,
-                    held,
-                    title,
-                });
+            ended(&at, id, nav, good.as_bool(), status.0, http, |blank| {
+                let mut s = PWSTR::null();
+                // SAFETY: as all of this.
+                let now = unsafe { core.Source(&mut s) }.map(|()| take_pwstr(s));
+                !blank && now.is_ok_and(|now| now != "about:blank")
             });
             Ok(())
         })),
@@ -267,12 +326,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
             args.ProcessFailedKind(&mut kind)?;
             if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
-                tracing::warn!("the page of a tab stopped working");
-                with(&at, |i| i.going.remove(&id));
-                change(&at, id, |t| {
-                    t.loading = false;
-                    t.trouble = Some(Trouble::crashed(&t.url));
-                });
+                crashes(&at, id);
             }
             Ok(())
         })),
@@ -292,17 +346,7 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
                 let site = Url::parse(&to).ok().and_then(|u| site_of(&u));
                 let print = format!("{:x}", Sha256::digest(take_pwstr(pem).as_bytes()));
                 let fine = site.is_some_and(|site| {
-                    let now = with(&at, |i| i.trusting.take_if(|s| *s == site)).is_some();
-                    let fine = kept(&at, |c| {
-                        if now {
-                            c.insert(site.clone(), print.clone());
-                        }
-                        c.get(&site) == Some(&print)
-                    });
-                    if now {
-                        let _ = write(&at);
-                    }
-                    tracing::debug!(fine, "a certificate does not hold");
+                    let fine = trusts(&at, &site, || Some(print.clone()));
                     if !fine {
                         with(&at, |i| {
                             i.refused.insert(site, print);
@@ -485,26 +529,38 @@ pub fn trust(app: &Space, id: u32, yes: bool) -> Result<(), String> {
     let Some(v) = app.get_webview(&label(id)) else {
         return Ok(());
     };
-    // The engine remembers what it was told, either way, until it is closed.
-    let there = v.clone();
-    v.with_webview(move |v| {
-        let done =
-            ClearServerCertificateErrorActionsCompletedHandler::create(Box::new(move |_| {
-                let _ = match yes {
-                    true => there.navigate(to.clone()),
-                    false => there.reload(),
-                };
-                Ok(())
-            }));
-        // SAFETY: on the web view's own thread.
-        let _ = unsafe {
-            v.controller()
-                .CoreWebView2()
-                .and_then(|c| c.cast::<ICoreWebView2_14>())
-                .and_then(|c| c.ClearServerCertificateErrorActions(&done))
+    #[cfg(target_os = "macos")]
+    {
+        // It is asked anew for each connection (`mac/tab.rs`).
+        let done = match yes {
+            true => v.navigate(to),
+            false => v.reload(),
         };
-    })
-    .map_err(|e| e.to_string())
+        done.map_err(|e| e.to_string())
+    }
+    // The engine remembers what it was told, either way, until it is closed.
+    #[cfg(windows)]
+    {
+        let there = v.clone();
+        v.with_webview(move |v| {
+            let done =
+                ClearServerCertificateErrorActionsCompletedHandler::create(Box::new(move |_| {
+                    let _ = match yes {
+                        true => there.navigate(to.clone()),
+                        false => there.reload(),
+                    };
+                    Ok(())
+                }));
+            // SAFETY: on the web view's own thread.
+            let _ = unsafe {
+                v.controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.cast::<ICoreWebView2_14>())
+                    .and_then(|c| c.ClearServerCertificateErrorActions(&done))
+            };
+        })
+        .map_err(|e| e.to_string())
+    }
 }
 
 /// What went wrong, for an agent that opened the page.

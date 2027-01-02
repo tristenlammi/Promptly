@@ -1,27 +1,56 @@
 //! The web views of the tabs: how one is made, what it may do, and what is followed in it.
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
-use std::time::Duration;
+#[cfg(windows)]
+use std::{sync::Mutex, time::Duration};
 
+#[cfg(windows)]
 use base64::Engine as _;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
-use super::tabs::{self, Life};
-use super::{
-    arrange, change, close_tab, key, label, open_tab, select, tell, window, with, Download, Space,
-};
+use super::tabs::Life;
+#[cfg(windows)]
+use super::{arrange, close_tab, select, tabs};
+use super::{change, key, label, open_tab, tell, window, with, Download, Space};
 use crate::browser;
-use crate::state::{lock, Shell};
+#[cfg(windows)]
+use crate::state::lock;
+use crate::state::Shell;
+
+#[cfg(target_os = "macos")]
+#[path = "mac/view.rs"]
+mod engine;
+#[cfg(target_os = "macos")]
+pub use engine::{
+    cdp_within, in_the_back, keys, look, looks_only, mute, pause, profile, sounds, stop_trackers,
+};
+#[cfg(target_os = "macos")]
+use engine::{middle_since, watch};
+
+/// As `profile`, for a page of the Passwords extension's own.
+pub fn extension(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
+    #[cfg(target_os = "macos")]
+    return super::mac::extend::page(app, super::passwords::NAME, builder);
+    #[cfg(windows)]
+    profile(app, builder)
+}
+
+/// How the address of a page of an extension begins.
+#[cfg(windows)]
+pub const EXTENSION: &str = "chrome-extension";
+#[cfg(target_os = "macos")]
+pub const EXTENSION: &str = "webkit-extension";
 
 /// Pages every tab gets the same browser arguments as: one profile has one browser process.
+#[cfg(windows)]
 const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
 
 /// What every web view of the browser has in common. They must agree on it: they share one
 /// profile, and so one browser process. None takes the keyboard by being made: the person may be
 /// typing, or opening one page after another behind this one. `focus` is for what comes to the front.
+#[cfg(windows)]
 pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuilder<tauri::Wry> {
     builder
         .focused(false)
@@ -32,6 +61,7 @@ pub fn profile(app: &Space, builder: WebviewBuilder<tauri::Wry>) -> WebviewBuild
         .additional_browser_args(&args(app))
 }
 
+#[cfg(windows)]
 #[cfg_attr(not(debug_assertions), allow(unused_variables))]
 pub fn args(app: &Space) -> String {
     #[allow(unused_mut)]
@@ -55,7 +85,7 @@ pub fn args(app: &Space) -> String {
 }
 
 pub fn may_visit(app: &Space, url: &Url) -> bool {
-    url.scheme() == "chrome-extension"
+    url.scheme() == EXTENSION
         || url.scheme() == "blob"
         || browser::may_visit(url, &app.state::<Shell>().own_origins)
 }
@@ -97,10 +127,15 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     let origin = url.origin().ascii_serialization();
     let plain = WebviewBuilder::new(label(id), WebviewUrl::External(url));
     let mut builder = match home {
+        #[cfg(windows)]
         Some((_, folder)) => plain
             .focused(false)
             .data_directory(folder)
             .additional_browser_args(&crate::promptly::engine_args()),
+        #[cfg(target_os = "macos")]
+        Some((_, folder)) => plain
+            .focused(false)
+            .data_store_identifier(crate::window::store(&folder)),
         None => profile(app, plain),
     }
     .zoom_hotkeys_enabled(cfg!(windows))
@@ -183,7 +218,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
     Ok(())
 }
 
-fn downloaded(app: &Space, event: DownloadEvent<'_>) {
+pub(super) fn downloaded(app: &Space, event: DownloadEvent<'_>) {
     let name = |p: &std::path::Path| {
         p.file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -216,6 +251,11 @@ fn downloaded(app: &Space, event: DownloadEvent<'_>) {
                     d.name = name(&path);
                     d.path = path;
                 }
+                #[cfg(target_os = "macos")]
+                if success {
+                    super::mac::save::from_the_web(&d.path);
+                    crate::mac::downloaded(&d.path);
+                }
             }
         }
         _ => {}
@@ -235,7 +275,7 @@ pub fn new_window(
         return NewWindowResponse::Deny;
     }
     // The extension's own prompt asks for a small window too, but its size does not come through.
-    let prompt = url.scheme() == "chrome-extension" && url.path() == "/passkey.html";
+    let prompt = url.scheme() == EXTENSION && url.path() == "/passkey.html";
     if features.size().is_none() && !prompt && super::peek::asked(app, from) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -276,14 +316,18 @@ pub fn new_window(
             let host = w.url().ok().and_then(|u| u.host_str().map(str::to_owned));
             let _ = w.set_title(&format!(
                 "{}: {}",
-                host.filter(|_| w.url().is_ok_and(|u| u.scheme() != "chrome-extension"))
+                host.filter(|_| w.url().is_ok_and(|u| u.scheme() != EXTENSION))
                     .unwrap_or_else(|| "Promptly".into()),
                 crate::checks::clamp_text(&title, 80)
             ));
         })
         .build();
     match made {
-        Ok(window) => NewWindowResponse::Create { window },
+        Ok(window) => {
+            #[cfg(target_os = "macos")]
+            engine::follow_popup(app, &window);
+            NewWindowResponse::Create { window }
+        }
         Err(e) => {
             tracing::warn!("a pop-up could not be opened: {e}");
             NewWindowResponse::Deny
@@ -299,6 +343,7 @@ pub fn pressed(app: &Space, id: u32, button: u8) {
 }
 
 /// Whether the middle button went down since this was last asked.
+#[cfg(windows)]
 fn middle_since() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MBUTTON};
     // SAFETY: reads the state of a button. The lowest bit: pressed since it was last asked.
@@ -306,6 +351,7 @@ fn middle_since() -> bool {
 }
 
 /// Was the link opened with Ctrl or the middle button? Then the tab opens behind this one.
+#[cfg(windows)]
 pub fn in_the_back(app: &Space, from: Option<u32>) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     // SAFETY: reads the state of keys: below zero while one is held.
@@ -338,6 +384,7 @@ pub async fn cdp(
 }
 
 /// The same, for what takes longer.
+#[cfg(windows)]
 pub async fn cdp_within(
     view: &Webview,
     method: &'static str,
@@ -396,6 +443,7 @@ pub fn theme(app: &Space) {
 
 /// The engine's own list of trackers, at its strictest, for the profile this web view is in. It is
 /// what a private window has: the ad blocker cannot run there (D166).
+#[cfg(windows)]
 pub fn stop_trackers(v: &Webview) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use windows_core::Interface;
@@ -419,6 +467,7 @@ pub fn stop_trackers(v: &Webview) {
     });
 }
 
+#[cfg(windows)]
 pub fn look(v: &Webview, dark: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use windows_core::Interface;
@@ -444,6 +493,7 @@ pub fn look(v: &Webview, dark: bool) {
 }
 
 /// Has the page do nothing until it is looked at again (WebView2 wakes it when it is shown).
+#[cfg(windows)]
 pub fn pause(app: &Space, view: &Webview, id: u32) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::TrySuspendCompletedHandler;
@@ -473,6 +523,7 @@ pub fn pause(app: &Space, view: &Webview, id: u32) {
     });
 }
 
+#[cfg(windows)]
 pub fn mute(view: &Webview, on: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use windows_core::Interface;
@@ -492,6 +543,7 @@ pub fn mute(view: &Webview, on: bool) {
 
 /// Follows what Tauri does not pass on: the address without a load, back and forward, the
 /// site's icon, the browser's shortcuts, and a page that closes itself.
+#[cfg(windows)]
 fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::*;
@@ -743,6 +795,7 @@ fn watch(app: &Space, view: &Webview, id: u32, own: bool) {
 }
 
 /// The browser's shortcuts, while the keyboard is in this web view. `id`: the tab it is.
+#[cfg(windows)]
 pub fn keys(
     app: &Space,
     controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
@@ -768,21 +821,7 @@ pub fn keys(
                 }
                 if let Some(what) = shortcut(vk).filter(|w| there(&at, w)) {
                     args.SetHandled(true)?;
-                    if ["chat", "history", "clear-data", "profiles", "find"]
-                        .contains(&what.as_str())
-                    {
-                        if let Some(page) = window::page(&at) {
-                            let _ = page.set_focus();
-                        }
-                    }
-                    match what.strip_prefix("vault:") {
-                        Some(command) => {
-                            if let Some(id) = id {
-                                super::bridge::command(&at, id, command)
-                            }
-                        }
-                        None => key(&at, &what),
-                    }
+                    does(&at, id, &what);
                 }
                 Ok(())
             })),
@@ -790,6 +829,23 @@ pub fn keys(
         )?;
     }
     Ok(())
+}
+
+/// Does what a shortcut says that was pressed in the page of tab `id`.
+fn does(app: &Space, id: Option<u32>, what: &str) {
+    if ["chat", "history", "clear-data", "profiles", "find"].contains(&what) {
+        if let Some(page) = window::page(app) {
+            let _ = page.set_focus();
+        }
+    }
+    match what.strip_prefix("vault:") {
+        Some(command) => {
+            if let Some(id) = id {
+                super::bridge::command(app, id, command)
+            }
+        }
+        None => key(app, what),
+    }
 }
 
 /// A key that means nothing here is the page's own.
@@ -801,6 +857,7 @@ fn there(app: &Space, what: &str) -> bool {
 }
 
 /// The browser's shortcuts, wherever the keyboard is. The page's side of them is in `keys.ts`.
+#[cfg(windows)]
 fn shortcut(vk: u32) -> Option<String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
     // SAFETY: reads the state of a key.

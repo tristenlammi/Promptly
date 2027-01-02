@@ -189,7 +189,7 @@ pub async fn open(from: &Space, left: bool) -> Result<Space, String> {
 fn show(app: &Space, left: bool) -> tauri::Result<()> {
     let own = app.state::<Shell>().own_origins.clone();
     let script = init_script::private(&own);
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         &**app,
         app.window_name(),
         WebviewUrl::App(
@@ -208,18 +208,24 @@ fn show(app: &Space, left: bool) -> tauri::Result<()> {
         window_state::MIN_HEIGHT as f64,
     )
     .center()
-    .decorations(false)
+    .decorations(cfg!(target_os = "macos"))
     .shadow(true)
     .visible(false)
-    .data_directory(app.engine_dir())
     .incognito(true)
-    .browser_extensions_enabled(true)
     .general_autofill_enabled(false)
-    .additional_browser_args(&view::args(app))
     .initialization_script(script)
     .on_navigation(move |url| matches!(nav::decide(url, &own), nav::Nav::Stay))
-    .on_new_window(|_, _| NewWindowResponse::Deny)
-    .build()?;
+    .on_new_window(|_, _| NewWindowResponse::Deny);
+    #[cfg(windows)]
+    let builder = builder
+        .data_directory(app.engine_dir())
+        .browser_extensions_enabled(true)
+        .additional_browser_args(&view::args(app));
+    #[cfg(target_os = "macos")]
+    let builder = crate::window::with_buttons(builder);
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    crate::window::settle(app, &app.window_name());
     // As for the app's own window: the resizing edges of one without a frame.
     let _ = window.set_resizable(true);
     #[cfg(windows)]
@@ -235,6 +241,8 @@ fn show(app: &Space, left: bool) -> tauri::Result<()> {
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) => super::moved(&at),
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            #[cfg(target_os = "macos")]
+            crate::window::settle(&at, &at.window_name());
             tell(&at);
             arrange(&at);
         }
@@ -253,6 +261,8 @@ fn closed(app: &Space) {
     close_views(app);
     with(app, |i| i.book = Default::default());
     app.state::<Shell>().web.forget(app.no());
+    #[cfg(target_os = "macos")]
+    super::mac::forget(app, app.no());
     let at = dir(app);
     let handle = AppHandle::clone(app);
     tauri::async_runtime::spawn(async move {

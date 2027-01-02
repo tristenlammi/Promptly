@@ -3,13 +3,20 @@
 //! vault's) are the browser's.
 
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::sync::Mutex;
 use std::time::Duration;
 
 use url::Url;
 
-use super::{arrange, focus, tell, with, Space};
+use super::{arrange, focus, tell, view, with, Space};
+#[cfg(windows)]
 use crate::state::lock;
+
+/// What the extension is called on a Mac, where the app names it: its pages are at this, and what
+/// it keeps is kept under it.
+#[cfg(target_os = "macos")]
+pub const NAME: &str = "passwords";
 
 /// Opens the extension's page: `site` is what it has for the page in front, `vault` all of it.
 /// The same one again closes it.
@@ -33,22 +40,22 @@ pub fn show(app: &Space, what: &str, at: Option<&str>) {
             front.map(|t| t.url.clone()).unwrap_or_default(),
         )
     });
-    if let (Some(ext), Some(view)) = (ext, app.panel()) {
+    if let (Some(ext), Some(v)) = (ext, app.panel()) {
         // Anew each time, as a toolbar popup is: it asks which page is in front when it opens.
         let page = match what {
             "vault" => "vault.html",
             "passkey" => "passkey.html",
             _ => "popup.html",
         };
-        if let Ok(mut url) = format!("chrome-extension://{ext}/{page}").parse::<Url>() {
+        if let Ok(mut url) = format!("{}://{ext}/{page}", view::EXTENSION).parse::<Url>() {
             url.query_pairs_mut().append_pair("front", &front);
             match at {
                 Some(at) if at.starts_with('#') => url.set_fragment(Some(&at[1..])),
                 Some(at) => url.set_query(Some(&format!("{at}&{}", url.query().unwrap_or("")))),
                 None => {}
             }
-            let _ = view.navigate(url);
-            let _ = view.set_focus();
+            let _ = v.navigate(url);
+            let _ = v.set_focus();
         }
     }
     tell(app);
@@ -63,18 +70,18 @@ pub fn over_promptly(app: &Space, at: Option<&str>) {
         i.panel_height = None;
         i.extension.clone()
     });
-    let (Some(ext), Some(view)) = (ext, app.panel()) else {
+    let (Some(ext), Some(v)) = (ext, app.panel()) else {
         return;
     };
     // A click that was meant for the page under it does nothing in it.
-    super::stack::rest(&view, Duration::from_millis(500));
-    let there = view.url().is_ok_and(|u| u.path() == "/vault.html");
+    super::stack::rest(&v, Duration::from_millis(500));
+    let there = v.url().is_ok_and(|u| u.path() == "/vault.html");
     if there && at.is_none() {
         return;
     }
-    if let Ok(mut url) = format!("chrome-extension://{ext}/vault.html").parse::<Url>() {
+    if let Ok(mut url) = format!("{}://{ext}/vault.html", view::EXTENSION).parse::<Url>() {
         url.set_fragment(at.and_then(|a| a.strip_prefix('#')));
-        let _ = view.navigate(url);
+        let _ = v.navigate(url);
     }
 }
 
@@ -116,13 +123,24 @@ fn unanswered(app: &Space) {
     }
 }
 
+/// Where the app's files are, from the program's own folder.
+pub const BESIDE: &str = match cfg!(target_os = "macos") {
+    true => "../Resources",
+    false => "",
+};
+
 /// Where the built extension is: beside the program, or in the source it was built from.
 fn extension_dir() -> Option<PathBuf> {
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../passwords/extension/dist/chrome-app");
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.join("passwords-extension")));
+        .join("../../../passwords/extension/dist")
+        .join(match cfg!(target_os = "macos") {
+            true => "safari-app",
+            false => "chrome-app",
+        });
+    let beside = std::env::current_exe().ok().and_then(|e| {
+        e.parent()
+            .map(|p| p.join(BESIDE).join("passwords-extension"))
+    });
     [beside, Some(source)].into_iter().flatten().find_map(|p| {
         p.join("manifest.json")
             .is_file()
@@ -131,6 +149,15 @@ fn extension_dir() -> Option<PathBuf> {
 }
 
 /// Loads the Passwords extension into the browser's profile, and says its id.
+#[cfg(target_os = "macos")]
+pub async fn load_extension(app: &Space) -> Result<String, String> {
+    let path = extension_dir().ok_or("it is not built")?;
+    super::mac::extend::load(app, &path, NAME, NAME).await?;
+    Ok(NAME.to_owned())
+}
+
+/// Loads the Passwords extension into the browser's profile, and says its id.
+#[cfg(windows)]
 pub async fn load_extension(app: &Space) -> Result<String, String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{take_pwstr, ProfileAddBrowserExtensionCompletedHandler};
@@ -203,17 +230,17 @@ pub async fn in_extension_within(
     // In the page that is always there. One of the others would come to life unseen, and ask for
     // Windows Hello as if someone had opened it.
     let mut tries = 0;
-    let view = loop {
+    let v = loop {
         let there = app.bridge();
-        match there.filter(|v| v.url().is_ok_and(|u| u.scheme() == "chrome-extension")) {
+        match there.filter(|v| v.url().is_ok_and(|u| u.scheme() == view::EXTENSION)) {
             Some(v) => break v,
             None if tries < 50 => tries += 1,
             None => return Err("The Passwords extension did not start.".into()),
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     };
-    let v = super::view::cdp_within(
-        &view,
+    let v = view::cdp_within(
+        &v,
         "Runtime.evaluate",
         serde_json::json!({
             "expression": script, "awaitPromise": true, "returnByValue": true, "userGesture": true,

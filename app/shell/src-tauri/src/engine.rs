@@ -20,7 +20,7 @@ pub fn fake_provider_wanted(value: Option<&str>) -> bool {
 pub fn providers(other: Arc<dyn pp_provider::Provider>) -> Registry {
     let fake = fake_provider_wanted(std::env::var("PP_FAKE_PROVIDER").ok().as_deref());
     // Only the browser's chat has a use for it.
-    let more = if cfg!(all(windows, feature = "browser")) {
+    let more = if cfg!(has_browser) {
         vec![other]
     } else {
         Vec::new()

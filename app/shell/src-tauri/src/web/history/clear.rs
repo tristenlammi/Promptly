@@ -7,18 +7,34 @@
 //! none of, what sites keep is cleared site by site, and only ever for `http` and `https`.
 
 use std::collections::{HashMap, HashSet};
+#[cfg(windows)]
 use std::path::Path;
+#[cfg(windows)]
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use serde_json::json;
+#[cfg(windows)]
+use serde_json::Value;
 use url::Url;
+#[cfg(windows)]
 use webview2_com::ClearBrowsingDataCompletedHandler;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use windows_core::Interface;
 
-use super::super::{bridge, passwords, save, site_of, sites, view, with, Space};
+use super::super::{bridge, passwords, save, site_of, with, Space};
+#[cfg(windows)]
+use super::super::{sites, view};
+#[cfg(windows)]
 use crate::state::lock;
+
+#[cfg(windows)]
+type What = COREWEBVIEW2_BROWSING_DATA_KINDS;
+/// The name of a `WKWebsiteDataType`.
+#[cfg(target_os = "macos")]
+type What = &'static str;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Kinds {
@@ -28,8 +44,43 @@ pub struct Kinds {
     pub downloads: bool,
 }
 
+#[cfg(target_os = "macos")]
 impl Kinds {
-    fn all(self) -> Vec<COREWEBVIEW2_BROWSING_DATA_KINDS> {
+    /// What WebKit keeps. It has no history and no list of downloads of its own, and the vault is
+    /// not among what sites keep, so nothing has to be spared (`mac/mod.rs`).
+    fn all(self) -> Vec<What> {
+        let cache = [
+            "WKWebsiteDataTypeDiskCache",
+            "WKWebsiteDataTypeMemoryCache",
+            "WKWebsiteDataTypeOfflineWebApplicationCache",
+        ];
+        let sites = [
+            "WKWebsiteDataTypeCookies",
+            "WKWebsiteDataTypeSessionStorage",
+            "WKWebsiteDataTypeLocalStorage",
+            "WKWebsiteDataTypeWebSQLDatabases",
+            "WKWebsiteDataTypeIndexedDBDatabases",
+            "WKWebsiteDataTypeServiceWorkerRegistrations",
+            "WKWebsiteDataTypeFetchCache",
+            "WKWebsiteDataTypeFileSystem",
+            "WKWebsiteDataTypeMediaKeys",
+            "WKWebsiteDataTypeHashSalt",
+            "WKWebsiteDataTypeSearchFieldRecentSearches",
+        ];
+        let mut all = Vec::new();
+        if self.cookies {
+            all.extend(sites);
+        }
+        if self.cache {
+            all.extend(cache);
+        }
+        all
+    }
+}
+
+#[cfg(windows)]
+impl Kinds {
+    fn all(self) -> Vec<What> {
         let mut all = Vec::new();
         if self.history {
             all.push(COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY);
@@ -63,6 +114,7 @@ pub async fn clear(app: &Space, since: i64, kinds: Kinds) -> Result<(), String> 
         f64::INFINITY
     };
     let done = between(app, since as f64 / 1000.0, to, kinds.all()).await;
+    #[cfg(windows)]
     if kinds.cookies && done == Some(true) {
         site_data(app, since).await?;
     }
@@ -76,6 +128,7 @@ pub async fn clear(app: &Space, since: i64, kinds: Kinds) -> Result<(), String> 
 }
 
 /// What sites keep besides cookies, of those that kept something since then.
+#[cfg(windows)]
 async fn site_data(app: &Space, since: i64) -> Result<(), String> {
     const FAILED: &str = "The browser could not clear everything. Try again.";
     const KINDS: &str =
@@ -124,6 +177,7 @@ async fn site_data(app: &Space, since: i64) -> Result<(), String> {
 
 /// The sites that keep something, out of the web view's own list of them. It holds that file
 /// locked, so it is read as it lies on the disk.
+#[cfg(windows)]
 fn keepers(folder: &Path, since: i64) -> rusqlite::Result<HashSet<String>> {
     use rusqlite::{Connection, OpenFlags};
     /// From 1601 to 1970, in microseconds: where the web view counts from.
@@ -144,6 +198,7 @@ fn keepers(folder: &Path, since: i64) -> rusqlite::Result<HashSet<String>> {
 }
 
 /// A site of the web, and not an extension.
+#[cfg(windows)]
 fn is_web(key: &str) -> bool {
     key.starts_with("https://") || key.starts_with("http://")
 }
@@ -160,6 +215,10 @@ pub struct Gone {
 /// Passwords extension may sync them (`passwords/SYNC.md`), and forgets there what goes here. Of a
 /// site also goes what the history never had, such as an address passed through.
 pub async fn notes_of(app: &Space, gone: Gone) {
+    // On a Mac the extension is shown the app's own history, and nobody else notes anything.
+    if cfg!(target_os = "macos") {
+        return;
+    }
     if app.bridge().is_none() {
         // Without the extension nobody else reads them.
         return own_notes(app, 0).await;
@@ -177,28 +236,43 @@ pub async fn notes_of(app: &Space, gone: Gone) {
 
 /// The notes the web view makes of every page for itself. Nothing in the app reads them.
 pub async fn own_notes(app: &Space, since: i64) {
-    let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
-    let to = seconds_now() + 60.0;
-    if between(app, since as f64 / 1000.0, to, kinds).await == Some(false) {
-        tracing::warn!("the web view's own notes could not be cleared");
+    #[cfg(target_os = "macos")]
+    let _ = (app, since);
+    #[cfg(windows)]
+    {
+        let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
+        let to = seconds_now() + 60.0;
+        if between(app, since as f64 / 1000.0, to, kinds).await == Some(false) {
+            tracing::warn!("the web view's own notes could not be cleared");
+        }
     }
 }
 
 pub async fn own_notes_before(app: &Space, before: i64) {
-    let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
-    let to = (before as f64 / 1000.0).min(seconds_now() + 60.0);
-    if between(app, 0.0, to, kinds).await == Some(false) {
-        tracing::warn!("the web view's own notes could not be cleared");
+    #[cfg(target_os = "macos")]
+    let _ = (app, before);
+    #[cfg(windows)]
+    {
+        let kinds = vec![COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY];
+        let to = (before as f64 / 1000.0).min(seconds_now() + 60.0);
+        if between(app, 0.0, to, kinds).await == Some(false) {
+            tracing::warn!("the web view's own notes could not be cleared");
+        }
     }
 }
 
 /// `None`: nothing of the browser is open, so there is nobody to ask.
-async fn between(
-    app: &Space,
-    from: f64,
-    to: f64,
-    kinds: Vec<COREWEBVIEW2_BROWSING_DATA_KINDS>,
-) -> Option<bool> {
+#[cfg(target_os = "macos")]
+async fn between(app: &Space, from: f64, _: f64, kinds: Vec<What>) -> Option<bool> {
+    if kinds.is_empty() {
+        return Some(true);
+    }
+    Some(super::super::mac::tools::clear_since(app, kinds, from).await)
+}
+
+/// See above.
+#[cfg(windows)]
+async fn between(app: &Space, from: f64, to: f64, kinds: Vec<What>) -> Option<bool> {
     if kinds.is_empty() {
         return Some(true);
     }
@@ -266,7 +340,7 @@ pub async fn icons(app: &Space, mut sites: HashSet<String>) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

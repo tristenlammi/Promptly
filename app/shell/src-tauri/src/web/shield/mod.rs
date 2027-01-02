@@ -69,6 +69,10 @@ struct Profile {
     unasked: Vec<(u32, String)>,
     /// The ones that were stopped: by tab, on which page, and where they led.
     windows: HashMap<u32, (String, Vec<String>)>,
+    /// The hosts of what was stopped on the page of a tab, one for each thing. On a Mac the engine
+    /// tells of each as it happens.
+    #[cfg(target_os = "macos")]
+    stopped: HashMap<u32, Vec<String>>,
 }
 
 /// As a profile's own record, or as at first.
@@ -180,9 +184,25 @@ pub fn start(app: &Space) {
     });
 }
 
+/// The same, and waits for it a little.
+#[cfg(target_os = "macos")]
+pub async fn start_soon(app: &Space) {
+    start(app);
+    for _ in 0..30 {
+        if matches!(now(app, |p| p.stage), Stage::Ready | Stage::Failed) || app.is_private() {
+            return;
+        }
+        if record(app, |r| r.off) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// The address a page is about, when it is the ad blocker's own page in its place.
 pub fn plain(url: String) -> String {
-    if !url.starts_with("chrome-extension://") {
+    let own = (url.strip_prefix(view::EXTENSION)).is_some_and(|rest| rest.starts_with("://"));
+    if !own {
         return url;
     }
     match url.split_once("/strictblock.html#") {
@@ -205,7 +225,27 @@ pub fn window_asked(app: &Space, id: u32, url: String, clicked: bool) {
 
 /// A page is coming in. What the one before it wanted to open goes with that.
 pub fn new_page(app: &Space, id: u32) {
-    now(app, |p| p.windows.remove(&id));
+    now(app, |p| {
+        #[cfg(target_os = "macos")]
+        p.stopped.remove(&id);
+        p.windows.remove(&id);
+    });
+}
+
+/// Something was stopped on the page of a tab.
+#[cfg(target_os = "macos")]
+pub fn heard_stopped(app: &Space, id: u32, url: &str) {
+    const MOST: usize = 2_000;
+    let host = Url::parse(url).ok();
+    let Some(host) = host.as_ref().and_then(Url::host_str) else {
+        return;
+    };
+    now(app, |p| {
+        let all = p.stopped.entry(id).or_default();
+        if all.len() < MOST {
+            all.push(host.to_owned());
+        }
+    });
 }
 
 /// Whether a window is not to be opened: nobody clicked for it, and the site may not do that.
@@ -249,7 +289,7 @@ pub async fn load_beside(view: &Webview) -> Result<(), String> {
     let folder = tauri::async_runtime::spawn_blocking(move || pack::folder(&root))
         .await
         .map_err(|e| e.to_string())??;
-    engine::load(view, &folder, true).await.map(|_| ())
+    engine::load_at(view, &folder, true).await.map(|_| ())
 }
 
 // ---- loading it, and giving it what was chosen -----------------------------------------------------
@@ -298,9 +338,7 @@ async fn load(app: &Space, on: bool) -> Result<bool, String> {
         root.join(pack::VERSION)
     };
     let unpacked = began.elapsed();
-    // Any web view of the profile will do, and this one is always there.
-    let any = app.panel().ok_or("the browser is not open")?;
-    let loaded = engine::load(&any, &folder, on).await?;
+    let loaded = engine::load(app, &folder, on).await?;
     let new = loaded.as_ref().is_some_and(|l| l.new);
     let bare = loaded.as_ref().is_some_and(|l| l.bare);
     now(app, |p| p.id = loaded.map(|l| l.id));
@@ -498,7 +536,13 @@ async fn changed(app: &Space) -> Result<(), String> {
 
 async fn page(app: &Space, tab: Option<Webview>) -> Value {
     let from = match tab {
+        #[cfg(windows)]
         Some(v) => engine::stopped(&v).await,
+        #[cfg(target_os = "macos")]
+        Some(v) => now(app, |p| {
+            let its = p.stopped.iter().find(|(id, _)| label(**id) == v.label());
+            its.map(|(_, all)| all.clone()).unwrap_or_default()
+        }),
         None => Vec::new(),
     };
     let at = app.clone();

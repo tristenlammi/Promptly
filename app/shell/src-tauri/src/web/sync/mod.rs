@@ -147,6 +147,12 @@ fn now() -> i64 {
 
 /// A random name: `f81d4fae-7dec-41d0-a765-00a0c91e6bf6`.
 fn new_id() -> String {
+    #[cfg(target_os = "macos")]
+    return objc2_foundation::NSUUID::new()
+        .UUIDString()
+        .to_string()
+        .to_lowercase();
+    #[cfg(windows)]
     windows_core::GUID::new()
         .map(|g| format!("{g:?}").to_lowercase())
         .unwrap_or_default()
@@ -154,7 +160,13 @@ fn new_id() -> String {
 
 /// What this computer is called.
 pub fn computer() -> String {
-    clamp_text(&std::env::var("COMPUTERNAME").unwrap_or_default(), 60)
+    // Apple would have the address asked for elsewhere now. The name is still only here.
+    #[cfg(target_os = "macos")]
+    #[allow(deprecated)]
+    let name = objc2_foundation::NSHost::currentHost().localizedName();
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    clamp_text(&name.map(|n| n.to_string()).unwrap_or_default(), 60)
 }
 
 /// The profile that is kept in step.
