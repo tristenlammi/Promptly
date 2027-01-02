@@ -76,7 +76,7 @@ const home = http.createServer((q, a) => {
   if (built) return real(q, a);
   if (q.url === "/api/health") return a.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok","service":"promptly-backend"}');
   if (q.url.startsWith("/api/")) return a.writeHead(404, { "content-type": "application/json" }).end("{}");
-  a.writeHead(200, { "content-type": "text/html" }).end(html("Stand-in", "<h1>A stand-in for Promptly</h1>"));
+  a.writeHead(200, { "content-type": "text/html" }).end(html("Stand-in", `<h1>A stand-in for Promptly</h1><script>window.__promptlyDesktopKeep = async (kind, b) => (kind === "translate-page" ? { ok: true, data: { from: "English", blocks: b.blocks.map((l) => l.map((t) => t.toUpperCase())) } } : { ok: false, error: "Not here." })</script>`));
 });
 home.on("upgrade", (q, from) => {
   if (!built) return from.destroy();
@@ -155,6 +155,21 @@ async function start(more = {}) {
   await js("main", `(window.__heard = [], ((d) => { window.dispatchEvent = (e) => { if (e.type.startsWith("pp-shell:")) window.__heard.push([e.type, e.detail]); return d.call(window, e); }; })(window.dispatchEvent), true)`);
   await js("main", `([...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].find((r) => r.textContent.trim().startsWith("Browser")).click(), true)`);
   await until("browser side", async () => (await state()).showing);
+}
+/** Another browser's things, as Chrome keeps them. */
+function chrome() {
+  const root = mkdtempSync(join(tmpdir(), "mac-import-"));
+  const at = join(root, "Local", "Google", "Chrome", "Default");
+  mkdirSync(at, { recursive: true });
+  const link = (name, url) => ({ type: "url", name, url, date_added: "13380000000000000" });
+  const folder = (name, children) => ({ type: "folder", name, children });
+  writeFileSync(join(at, "Bookmarks"), JSON.stringify({ version: 1, roots: { bookmark_bar: folder("Bookmarks bar", [link("Bread", "https://bread.test/"), link("Butter", "https://butter.test/")]), other: folder("Other bookmarks", []), synced: folder("Mobile bookmarks", []) } }));
+  const when = (ago) => (Date.now() - ago) * 1000 + 11644473600000000;
+  execFileSync("sqlite3", [join(at, "History"), `CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER);
+    CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER, from_visit INTEGER, transition INTEGER);
+    INSERT INTO urls VALUES(1, 'https://bread.test/sourdough', 'Sourdough', 2, 0, ${when(3600e3)}, 0);
+    INSERT INTO visits VALUES(1, 1, ${when(7200e3)}, 0, 805306368), (2, 1, ${when(3600e3)}, 0, 805306368);`]);
+  return root;
 }
 async function quit() {
   const gone = until("end of the app", () => ended !== null, 20);
@@ -788,6 +803,110 @@ const parts = {
     });
   },
 
+  async more() {
+    await go(`${one}/`);
+    const first = await active();
+    await web("new", { text: `${one}/next` });
+    const second = await active();
+    await until("the second", async () => (await tab(second)).title === "Next");
+    const place = async (id) => (await views()).find((v) => v.name === view(id));
+    await check("two pages side by side", async () => {
+      await web("split", { id: first });
+      await sleep(1200);
+      pic("split");
+      const [a, b] = [await place(first), await place(second)];
+      const apart = a.at[0] + a.size[0] <= b.at[0] + 1 || b.at[0] + b.size[0] <= a.at[0] + 1;
+      must(apart && a.size[0] > 200 && b.size[0] > 200, [a, b]);
+      for (const id of [first, second]) must((await js(view(id), "document.visibilityState")) === "visible", `${id} is not seen`);
+      await web("unsplit", { id: first, on: true });
+      await sleep(600);
+      must((await place(await active())).size[0] > a.size[0] * 1.5, await place(await active()));
+    });
+    await check("a group of tabs, a pinned tab, and one without sound", async () => {
+      const g = await web("group", { id: second });
+      await web("group-set", { group: g, text: "Trip", colour: 2 });
+      await web("pin", { id: first, on: true });
+      await web("mute", { id: second, on: true });
+      const s = await state();
+      const [a, b] = [first, second].map((id) => s.tabs.find((t) => t.id === id));
+      must(a.pinned && b.group === g && b.muted && JSON.stringify(s).includes("Trip"), s);
+      await sleep(500);
+      pic("group");
+      await web("pin", { id: first, on: false });
+      await web("group-close", { group: g });
+      must(!(await state()).tabs.some((t) => t.id === second), "it is still there");
+    });
+    await check("a page is turned into another language, and back", async () => {
+      await web("select", { id: first });
+      await web("turn", { id: first, text: "Loud", kind: "de" });
+      const words = () => js(view(first), "document.querySelector('h1').innerText");
+      await until("the other words", async () => (await words()) === "FRONT PAGE", 20);
+      pic("turned");
+      must((await js(view(first), "document.querySelector('#next').getAttribute('href')")) === "/next", "its links are others");
+      await web("turn", { id: first, on: false });
+      await until("its own words", async () => (await words()) === "Front page");
+    });
+    await check("bookmarks and the history come along from Chrome", async () => {
+      const found = await web("import", { call: { do: "find" } });
+      must(found.length === 1, found);
+      const r = await web("import", { call: { do: "start", from: found[0].id, bookmarks: true, history: true, place: "bar" } });
+      must(r.bookmarks.added === 2 && r.history.visits === 2, r);
+      const bar = JSON.stringify(await web("bookmarks"));
+      must(bar.includes("bread.test"), bar);
+      const past = JSON.stringify(await web("history", { call: { do: "list", text: "sourdough" } }));
+      must(past.includes("bread.test"), past);
+      await web("import", { call: { do: "undo" } });
+      must(!JSON.stringify(await web("bookmarks")).includes("bread.test"), "they stay");
+      return r;
+    });
+    await check("it knows whether it is the Mac's browser", async () => {
+      must((await web("default")) === false, "it says it is");
+    });
+  },
+
+  // What the server has it do when something is booked.
+  async booking() {
+    const step = async (tool, args = {}, more = {}) => {
+      const r = await ask({ do: "book", tool, args, ...more });
+      if (r.error) throw new Error(`${tool}: ${r.error}`);
+      return r.r;
+    };
+    const window = async () => (await views()).filter((v) => v.window.startsWith("booking"));
+    await check("a machine at home is not for a booking", async () => {
+      const r = await step("open", { url: `${one}/form` }).catch((e) => e.message);
+      must(typeof r === "string" && !r.includes("did not answer"), r);
+      return r;
+    });
+    await check("it opens a page out of sight and reads it", async () => {
+      const r = await step("open", { url: "https://example.com/" });
+      must(r.text.includes("Example Domain"), r);
+      const all = await window();
+      must(all.length >= 2, all);
+      pic("booking-away");
+      return [r.text.slice(0, 200), all.map((v) => [v.name, v.corner, v.size])];
+    });
+    await check("it looks at it", async () => {
+      const r = await step("look");
+      must(r.image > 3000, r);
+      return r.image;
+    });
+    await check("it presses a link", async () => {
+      const at = Number(/\[(\d+)/.exec((await step("read")).text)?.[1]);
+      const r = await step("click", { target: at });
+      must(r.text?.includes("iana.org") || r.ask, r);
+      return JSON.stringify(r).slice(0, 300);
+    });
+    await check("the person can look on, and it is put away again", async () => {
+      await ask({ do: "book", show: true });
+      await sleep(2000);
+      pic("booking-seen");
+      const at = (await window()).map((v) => v.corner);
+      must(at.every(([x, y]) => x >= 0 && y >= 0), at);
+      await ask({ do: "book", end: true });
+      await until("its end", async () => !(await window()).some((v) => v.url.startsWith("https:")));
+    });
+  },
+
   async spaces() {
     await go(`${one}/keep`);
     await check("a private window, with cookies of its own", async () => {
@@ -859,7 +978,7 @@ try {
     console.log(`--- ${name}`);
     data = undefined;
     try {
-      await start();
+      await start(name === "more" ? { PP_IMPORT_ROOT: chrome() } : {});
       await parts[name]();
       pic(`end-${name}`);
     } catch (e) {

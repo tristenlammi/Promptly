@@ -207,6 +207,46 @@ fn masked(n: &mut Now, done: Result<Handed, String>) -> Result<Handed, String> {
     Ok(done)
 }
 
+/// Whether something is being booked.
+fn working(app: &AppHandle) -> bool {
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    if TRIES.load(std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
+    feed(app).status().booking.working
+}
+
+/// There is no server to book for while it is tried.
+#[cfg(all(target_os = "macos", debug_assertions))]
+static TRIES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For trying it on a Mac (`mac/drive.rs`): one step, as the server would have it done.
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub async fn tried(app: &AppHandle, said: &Value) -> Result<Value, String> {
+    let word = |k: &str| said[k].as_str().map(str::to_owned);
+    let on = said["end"] != true;
+    TRIES.store(on, std::sync::atomic::Ordering::SeqCst);
+    if !on {
+        end(app).await;
+        return Ok(Value::Null);
+    }
+    if said["show"] == true {
+        window::show(app, None, true).await;
+        return Ok(Value::Null);
+    }
+    let (tool, args) = (word("tool").unwrap_or_default(), said["args"].clone());
+    let allowed = word("allowed");
+    let step = Step {
+        tool,
+        args,
+        allowed,
+    };
+    let done = Booker(app.clone()).hand(step).await?;
+    Ok(
+        serde_json::json!({ "text": done.text, "image": done.image.map(|i| i.len()), "ask": done.ask }),
+    )
+}
+
 /// The app has started: this computer can book, if the person turns it on.
 pub fn begin(app: &AppHandle) {
     feed(app).hands_are(Arc::new(Booker(app.clone())));
@@ -259,7 +299,7 @@ pub async fn asked(page: &Webview, op: &str, args: &Value) -> Result<Value, Stri
 
 /// Deletes the cookies and sign-ins of the places that were booked at.
 async fn forget(app: &AppHandle) -> Result<(), String> {
-    if feed(app).status().booking.working {
+    if working(app) {
         return Err("Something is being booked right now. Try again when that's done.".into());
     }
     end(app).await;

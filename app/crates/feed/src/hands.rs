@@ -48,7 +48,7 @@ pub const IMAGE_MAX: usize = 350 * 1024;
 const FRAME_MAX: usize = 500 * 1024;
 
 const OFF: &str = "Booking appointments is not turned on at this computer. It is a switch in \
-                   Promptly for Windows, in Settings, General.";
+                   the Promptly app there, in Settings, General.";
 const OVER: &str = "This booking has ended.";
 const BUSY: &str = "This computer is busy with another booking.";
 const STRANGE: &str = "This computer did not understand that step.";

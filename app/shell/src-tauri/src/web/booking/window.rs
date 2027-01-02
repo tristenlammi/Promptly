@@ -221,7 +221,7 @@ fn bring_up(window: &Window) {
 pub async fn show(app: &AppHandle, why: Option<String>, theirs: bool) {
     let web = &app.state::<Shell>().web;
     let _one = web.booking.making.lock().await;
-    if !feed(app).status().booking.working {
+    if !super::working(app) {
         return;
     }
     let Ok(window) = there(app).await else { return };
@@ -464,7 +464,7 @@ pub async fn open_tab(app: &AppHandle, url: Url, front: bool) -> Result<u32, Str
     let web = &app.state::<Shell>().web;
     let _one = web.booking.making.lock().await;
     // It may have ended while this waited.
-    if !feed(app).status().booking.working {
+    if !super::working(app) {
         return Err("This booking has ended.".into());
     }
     let window = there(app).await?;

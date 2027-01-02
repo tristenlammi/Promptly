@@ -1704,9 +1704,9 @@ pub fn from_menu(app: &AppHandle, print: bool) -> bool {
     let private = space::all(app)
         .into_iter()
         .find(|s| s.is_private() && front_most(s));
-    let Some(app) = private.or_else(|| {
-        (crate::sizes::in_front(app) == Some(Side::Browser)).then(|| front(app))
-    }) else {
+    let Some(app) = private
+        .or_else(|| (crate::sizes::in_front(app) == Some(Side::Browser)).then(|| front(app)))
+    else {
         return false;
     };
     let which = with(&app, |i| i.book.active);

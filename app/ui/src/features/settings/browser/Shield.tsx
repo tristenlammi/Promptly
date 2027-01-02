@@ -4,6 +4,7 @@ import { COOKIES, LEVELS } from "@/features/browser/shieldStore";
 import { useWebStore } from "@/features/browser/store";
 import { Button, IconButton, Input, Select, Switch } from "@/components/ui";
 import { getShell, shellError, type PpShieldCall, type PpShieldSettings } from "@/lib/shell";
+import { isMac } from "@/lib/keys/chords";
 import { openExternal } from "@/lib/openExternal";
 import { Row } from "../ui";
 
@@ -107,7 +108,7 @@ export function ShieldSettings() {
         <Switch id="shield-all" checked={now.on} disabled={busy} onChange={(on) => void run({ do: "all", on })} />
       </Row>
       <Heading title="Stop these too">They are not ads, so they are left alone until you say so.</Heading>
-      {MORE.filter((m) => m.id !== LINKS || getShell()?.platform !== "macos").map((m) => (
+      {MORE.filter((m) => m.id !== LINKS || !isMac).map((m) => (
         <Row key={m.id} htmlFor={`shield-${m.id}`} label={m.label} hint={m.hint}>
           <Switch id={`shield-${m.id}`} checked={has(m.id)} disabled={off} onChange={(on) => void run({ do: "list", ids: [m.id], on })} />
         </Row>

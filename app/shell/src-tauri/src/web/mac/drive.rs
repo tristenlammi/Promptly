@@ -120,6 +120,12 @@ async fn does(app: &AppHandle, said: &Value) -> Value {
             });
             said.await.flatten()
         }
+        "book" => {
+            return match super::super::booking::tried(app, said).await {
+                Ok(r) => json!({ "r": r }),
+                Err(e) => json!({ "error": e }),
+            };
+        }
         // A key as a person presses it, in the window that is in front.
         "window" => {
             let what = word("what").to_owned();
