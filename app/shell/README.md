@@ -164,7 +164,7 @@ it off (`FILTER_DEFAULT`; a test checks it never reaches the file). Anyone addin
 
 ## The browser side
 
-`src/web/` is compiled on Windows with the feature `browser` (on by default); anywhere else
+`src/web/` is compiled on Windows and a Mac with the feature `browser` (on by default); anywhere else
 `src/web_none.rs` stands in for it and the switch has no Browser. To check the other way:
 `cargo check -p pp-shell --no-default-features --features custom-protocol`.
 
