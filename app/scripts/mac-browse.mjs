@@ -216,7 +216,11 @@ async function click(on, selector, how = "click") {
   if (!at) throw new Error(`there is no ${selector}`);
   const v = (await views()).find((v) => v.name === on);
   const [x, y] = [0, 1].map((i) => (v.corner[i] + v.at[i]) / v.scale + at[i]);
-  execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), how, String(x), String(y)], { timeout: 20_000 });
+  // The Passwords panel takes no press of a mouse that was not moved there: a page may have opened it
+  // right under the mouse.
+  mouse("move", x - 6, y - 3);
+  mouse("move", x - 3, y - 1);
+  mouse(how, x, y);
 }
 const go = async (url) => {
   const id = (await active()) ?? (await web("new"), await active());
@@ -236,6 +240,8 @@ async function check(name, f) {
     // What the system asks by itself (devices on the home network) would lie over everything.
     const over = execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), "allow"], { encoding: "utf8", timeout: 20_000 }).trim();
     if (over) console.log(`  the system asked: ${over}`);
+    // What the check before this one left open.
+    if ((await state()).panel) await web("panel", { text: null });
   } catch {}
   try {
     const said = await f();
@@ -684,6 +690,9 @@ const parts = {
     });
     const page = `http://localhost:${SITES}/form`;
     await check("a login is kept, and counted on its page", async () => {
+      await web("panel", { text: "vault" });
+      await panel();
+      await sleep(1500);
       await told({ t: "addLogin", title: "The form", url: page, username: "anna", password: "open-Sesame-9" });
       await web("panel", { text: null });
       await go(page);
@@ -803,16 +812,24 @@ const parts = {
     await check("an advert is stopped and the rest is not", async () => {
       await go(`${one}/ads`);
       const id = await active();
-      // The engine makes its own of the rules the first time, and takes a while for it.
-      const t = Date.now();
-      const r = await until("stop", async () => {
-        const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
-        if (r[0] === "stopped") return r;
-        await web("reload", { id });
-        await sleep(1500);
-      }, 90);
-      must(r[1] === "came", r);
-      return [`${Date.now() - t} ms`, r, await web("shield", { call: { do: "page" } })];
+      // Ready means that it stops something, not only that it is there.
+      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      must(r[0] === "stopped" && r[1] === "came", r);
+      return [r, await web("shield", { call: { do: "page" } })];
+    });
+    const fresh = async (how, name) => {
+      if (how === "peek") await web("peek", { text: `${one}/ads?${name}` });
+      else await web("new", { text: `${one}/ads?${name}` });
+      await sleep(300);
+      const on = view(how === "peek" ? (await state()).peek.id : await active());
+      const r = await until("answers", () => js(on, "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      await web(how === "peek" ? "peek-end" : "close");
+      must(r[0] === "stopped" && r[1] === "came", `${name}: ${r}`);
+    };
+    await check("and in a new tab, and a quick look", async () => {
+      await fresh("new", "new");
+      await fresh("new", "another");
+      await fresh("peek", "peek");
     });
     await check("at its strongest its place on the page is gone too", async () => {
       await web("shield", { call: { do: "site", site: "one.test", level: 3, reload: true } });
@@ -849,6 +866,7 @@ const parts = {
       const id = await active();
       const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
       must(r[0] === "stopped", r);
+      await fresh("new", "after");
       return `${ready} ms`;
     });
   },

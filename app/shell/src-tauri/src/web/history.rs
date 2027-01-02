@@ -601,7 +601,7 @@ impl Shelf {
             }
             #[cfg(target_os = "macos")]
             Told::Since(from, tx) => {
-                self.write();
+                self.up_to_now();
                 let all = self
                     .store()
                     .and_then(|s| s.list("", None, LOOKED_AT).map_err(cannot));

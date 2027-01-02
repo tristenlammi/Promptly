@@ -337,21 +337,24 @@ async fn settle(app: &Space) {
     }
 }
 
-/// On a Mac it is ready when it really stops something, which is not at once (`extend::stops`).
-/// The pages that were loaded meanwhile are loaded again.
+/// On a Mac it is ready when the engine has made its own of the rules, which takes a while the first
+/// time (`extend::rules`). The pages that were loaded meanwhile are loaded again.
 #[cfg(target_os = "macos")]
 fn soon(app: &Space) {
-    /// Lists can be chosen that do not have what is asked for.
-    const MOST: Duration = Duration::from_secs(90);
+    const MOST: Duration = Duration::from_secs(300);
     let mine = now(app, |p| {
         p.waits += 1;
         p.waits
     });
-    let app = app.clone();
+    let (app, id) = (app.clone(), loaded(app).unwrap_or_default());
     tauri::async_runtime::spawn(async move {
         let began = std::time::Instant::now();
-        let mut late = false;
-        while !super::mac::extend::stops(&app).await && began.elapsed() < MOST {
+        let (mut late, mut stage) = (false, Stage::Ready);
+        while !super::mac::extend::rules(&app, &id).await {
+            if began.elapsed() > MOST {
+                stage = Stage::Failed;
+                break;
+            }
             late = true;
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
@@ -364,7 +367,7 @@ fn soon(app: &Space) {
         let still = now(&app, |p| {
             let still = p.waits == mine && p.stage == Stage::Starting;
             if still {
-                p.stage = Stage::Ready;
+                p.stage = stage;
             }
             still
         });
@@ -438,6 +441,9 @@ async fn give(app: &Space) -> Result<(), String> {
     let had = engine::run(app, &id, &script).await;
     leave_page(app);
     let lists = serde_json::from_value(had?).map_err(|e| e.to_string())?;
+    // New tabs have the ones from before until then.
+    #[cfg(target_os = "macos")]
+    super::mac::extend::rules(app, &id).await;
     choose(app, |r| r.given = Some(Given { id, want, lists })).await
 }
 

@@ -192,6 +192,7 @@ pub fn forget(app: &AppHandle, no: u32) {
 /// and the engine lets go of it a moment later: who asks tries again. Whether it is gone.
 pub async fn delete(app: &AppHandle, folder: &std::path::Path) -> bool {
     for number in numbers(folder) {
+        extend::forget(app, number);
         let said = asked_here(app, 5, move |here, answer| {
             let done = block2::RcBlock::new(move |e: *mut objc2_foundation::NSError| {
                 // SAFETY: an error, or nothing, for the length of this call.
@@ -241,6 +242,7 @@ pub fn setting(app: &Space, here: MainThreadMarker) -> Retained<WKWebViewConfigu
         how.setWebsiteDataStore(&place.store);
         if let Some(x) = &place.extensions {
             how.setWebExtensionController(Some(&x.controller));
+            extend::ruled(app, x, &how);
         }
         as_a_browser(&how);
         how

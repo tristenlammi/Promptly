@@ -4,31 +4,33 @@
 //! without them.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyClass, AnyObject, ProtocolObject};
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_foundation::{
     NSArray, NSDate, NSError, NSObject, NSObjectProtocol, NSRect, NSSet, NSString, NSURLRequest,
     NSURL, NSUUID,
 };
 use objc2_web_kit::{
-    WKWebExtension, WKWebExtensionContext, WKWebExtensionContextPermissionStatus,
-    WKWebExtensionController, WKWebExtensionControllerConfiguration,
-    WKWebExtensionControllerDelegate, WKWebExtensionMatchPattern, WKWebExtensionPermission,
-    WKWebExtensionTab, WKWebExtensionTabChangedProperties, WKWebExtensionTabConfiguration,
-    WKWebExtensionWindow, WKWebExtensionWindowConfiguration, WKWebExtensionWindowType, WKWebView,
+    WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebExtension,
+    WKWebExtensionContext, WKWebExtensionContextPermissionStatus, WKWebExtensionController,
+    WKWebExtensionControllerConfiguration, WKWebExtensionControllerDelegate,
+    WKWebExtensionMatchPattern, WKWebExtensionPermission, WKWebExtensionTab,
+    WKWebExtensionTabChangedProperties, WKWebExtensionTabConfiguration, WKWebExtensionWindow,
+    WKWebExtensionWindowConfiguration, WKWebExtensionWindowType, WKWebView, WKWebViewConfiguration,
     WKWebsiteDataStore,
 };
 use tauri::webview::WebviewBuilder;
-use tauri::Webview;
+use tauri::{AppHandle, Manager, Webview};
 use url::Url;
 
 use super::super::{close_tab, open_tab, passwords, select, view, with, Space};
-use super::{asked, asked_here, made, on_main, place, setting, tab, text, Answer, Held};
+use super::{asked, asked_here, can, made, on_main, place, text, Held};
+use crate::state::Shell;
 
 /// Whether this Mac's WebKit has them.
 pub fn there() -> bool {
@@ -457,12 +459,23 @@ impl Host {
     }
 }
 
+impl Host {
+    /// The web views of the tabs that are there.
+    fn views(&self) -> Vec<Retained<WKWebView>> {
+        let window = self.ivars().window.as_ref();
+        let tabs = window.map(|w| w.ivars().tabs.borrow());
+        let all = tabs.iter().flat_map(|t| t.iter());
+        all.filter_map(|t| t.ivars().view.load()).collect()
+    }
+}
+
 // ---- for a space ------------------------------------------------------------------------------------
 
 /// What one space, or one web view outside of them, has for its extensions.
 pub struct Extensions {
     pub controller: Retained<WKWebExtensionController>,
     host: Retained<Host>,
+    rules: Rules,
 }
 
 /// `app`: whose tabs they see. `number`: what they keep is kept under this.
@@ -508,7 +521,19 @@ pub fn begin(
             controller.didOpenWindow(w);
             controller.didFocusWindow(Some(w));
         }
-        Some(Extensions { controller, host })
+        let at: Option<Retained<NSString>> = match can(&how, sel!(_storageDirectoryPath)) {
+            true => msg_send![&how, _storageDirectoryPath],
+            false => None,
+        };
+        let rules = Rules {
+            at: at.map(|at| PathBuf::from(at.to_string())),
+            had: RefCell::default(),
+        };
+        Some(Extensions {
+            controller,
+            host,
+            rules,
+        })
     }
 }
 
@@ -724,49 +749,152 @@ impl What {
     }
 }
 
-thread_local! {
-    static TRIED: RefCell<Option<Retained<WKWebView>>> = const { RefCell::new(None) };
+// ---- the rules of the ad blocker ---------------------------------------------------------------------
+
+/// What the engine made of an extension's rules for what is not loaded. It puts them in the web
+/// views that are there when it is done with that, and until Safari 26.4 in none that is made
+/// later: a new tab would be without them. So each gets them from here, before it goes anywhere.
+#[derive(Default)]
+pub struct Rules {
+    /// Where the engine keeps what its extensions keep. `None`: nowhere.
+    at: Option<PathBuf>,
+    had: RefCell<Option<Had>>,
 }
 
-/// Tells whether a page that nobody sees had something stopped.
-struct Tries(Answer<bool>);
+struct Had {
+    name: String,
+    base: Option<Retained<NSURL>>,
+    list: Retained<WKContentRuleList>,
+    /// As the engine's file was.
+    stamp: Stamp,
+}
 
-impl tab::Follows for Tries {
-    fn stopped(&self, _: &str) {
-        self.0.is(true);
+type Stamp = (Option<std::time::SystemTime>, u64);
+
+impl Rules {
+    fn file(&self, name: &str) -> Option<(PathBuf, Stamp)> {
+        let file = (self.at.as_ref()?.join(name)).join("DeclarativeNetRequestContentRuleList.data");
+        let is = std::fs::metadata(&file).ok()?;
+        Some((file, (is.modified().ok(), is.len())))
     }
-    fn ends(&self, _: u64, _: i32, _: bool) {
-        self.0.is(false);
-    }
-    fn may_speak(&self) -> bool {
-        false
+
+    fn put(&self, pages: &WKUserContentController) {
+        let had = self.had.borrow();
+        let Some(had) = had.as_ref() else { return };
+        // SAFETY: on the main thread, where these live. What is asked for privately also knows
+        // where the extension has what it gives in place of something it stops.
+        unsafe {
+            match (&had.base, sel!(_addContentRuleList:extensionBaseURL:)) {
+                (Some(base), name) if can(pages, name) => {
+                    let _: () = msg_send![pages, _addContentRuleList: &*had.list, extensionBaseURL: &**base];
+                }
+                _ => pages.addContentRuleList(&had.list),
+            }
+        }
     }
 }
 
-/// Whether the ad blocker stops anything yet. The engine makes its own of the rules, which takes
-/// a while the first time, and does not say when it is done. So a page is made that asks for
-/// something from the lists. It is asked of a name that no computer can have: nothing is sent.
-pub async fn stops(app: &Space) -> bool {
-    let at = app.clone();
-    let said = asked_here(app, 5, move |here, answer| {
+/// For a web view that is about to be made.
+pub fn ruled(app: &Space, x: &Extensions, how: &WKWebViewConfiguration) {
+    // SAFETY: on the main thread, where configurations live.
+    x.rules.put(unsafe { &how.userContentController() });
+    // Made anew since: for the next ones, and for this one a moment later.
+    let old = x.rules.had.borrow().as_ref().and_then(|had| {
+        let now = x.rules.file(&had.name)?.1;
+        (now != had.stamp).then(|| had.name.clone())
+    });
+    if let Some(name) = old {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            rules(&app, &name).await;
+        });
+    }
+}
+
+fn own(app: &AppHandle) -> PathBuf {
+    app.state::<Shell>().shell_dir.join("shield-rules")
+}
+
+/// What is kept of them for a profile that is gone.
+pub fn forget(app: &AppHandle, number: [u8; 16]) {
+    let number = NSUUID::from_bytes(number).UUIDString().to_string();
+    let _ = std::fs::remove_dir_all(own(app).join(number));
+}
+
+/// Takes what the engine made of the rules of `name`, if it is done. Whether it was.
+pub async fn rules(app: &Space, name: &str) -> bool {
+    let (at, id) = (app.clone(), name.to_owned());
+    let own = own(app);
+    let said = asked_here(app, 20, move |here, answer| {
+        let place = place(&at, here);
+        // The engine does not say where: then it has to do without.
+        if (place.extensions.as_ref()).is_some_and(|x| x.rules.at.is_none()) {
+            return answer.is(true);
+        }
+        let found = place.extensions.as_ref().and_then(|x| {
+            let (file, stamp) = x.rules.file(&id)?;
+            let of = x.rules.at.as_ref()?.file_name()?.to_owned();
+            // SAFETY: on the main thread.
+            let all = unsafe { x.controller.extensionContexts() };
+            let base = (all.iter())
+                .find(|c| unsafe { c.uniqueIdentifier() }.to_string() == id)
+                .map(|c| unsafe { c.baseURL() });
+            Some((file, stamp, own.join(of), base))
+        });
+        let Some((file, stamp, folder, base)) = found else {
+            return answer.is(false);
+        };
+        let same = (place.extensions.as_ref()).is_some_and(|x| {
+            let had = x.rules.had.borrow();
+            had.as_ref()
+                .is_some_and(|h| h.name == id && h.stamp == stamp)
+        });
+        if same {
+            return answer.is(true);
+        }
+        // The engine looks for them under a name of its own making, and only in a folder.
+        let link = folder.join(format!("ContentRuleList-{id}"));
+        let _ = std::fs::create_dir_all(&folder);
+        for old in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let _ = std::fs::remove_file(old.path());
+        }
+        if std::fs::hard_link(&file, &link).is_err() && std::fs::copy(&file, &link).is_err() {
+            return answer.is(false);
+        }
         // SAFETY: on the main thread, with values of the kinds these take.
         unsafe {
-            let view = WKWebView::initWithFrame_configuration(
-                WKWebView::alloc(here),
-                NSRect::ZERO,
-                &setting(&at, here),
-            );
-            tab::follow(&view, here, Tries(answer));
-            view.loadHTMLString_baseURL(
-                &text("<script src=\"https://promptly.invalid/pogoadkit.js\"></script>"),
-                NSURL::URLWithString(&text("https://promptly.invalid/")).as_deref(),
-            );
-            TRIED.set(Some(view));
+            let folder = NSURL::fileURLWithPath_isDirectory(&text(&folder.to_string_lossy()), true);
+            let Some(store) = WKContentRuleListStore::storeWithURL(Some(&folder), here) else {
+                return answer.is(false);
+            };
+            let name = text(&id);
+            let done = RcBlock::new(move |list: *mut WKContentRuleList, e: *mut NSError| {
+                let (Some(list), Some(x)) = (Retained::retain(list), &place.extensions) else {
+                    let why = Retained::retain(e).map(|e| e.localizedDescription().to_string());
+                    tracing::info!("the rules are not to be had: {}", why.unwrap_or_default());
+                    return answer.is(false);
+                };
+                // Turned off meanwhile.
+                let there = x.controller.extensionContexts();
+                if !there.iter().any(|c| c.uniqueIdentifier().to_string() == id) {
+                    return answer.is(false);
+                }
+                x.rules.had.replace(Some(Had {
+                    name: id.clone(),
+                    base: base.clone(),
+                    list,
+                    stamp,
+                }));
+                // And for those that were made while it was not known.
+                for view in x.host.views() {
+                    x.rules.put(&view.configuration().userContentController());
+                }
+                answer.is(true);
+            });
+            store.lookUpContentRuleListForIdentifier_completionHandler(Some(&name), Some(&done));
         }
-    })
-    .await;
-    on_main(app, |_| TRIED.set(None));
-    said == Some(true)
+    });
+    said.await == Some(true)
 }
 
 /// Takes it out again. What it keeps stays.
@@ -775,6 +903,10 @@ pub fn unload(app: &Space, name: &str) {
     on_main(app, move |here| {
         let place = place(&at, here);
         let Some(x) = &place.extensions else { return };
+        let its = (x.rules.had.borrow().as_ref()).is_some_and(|h| h.name == name);
+        if its {
+            x.rules.had.replace(None);
+        }
         // SAFETY: on the main thread.
         unsafe {
             for had in x.controller.extensionContexts().iter() {
