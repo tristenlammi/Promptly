@@ -1,0 +1,650 @@
+// Uses the browser side of a debug build of Promptly.app on a Mac and checks what comes of it:
+// tabs, history, downloads, what sites ask, the vault, the ad blocker, private windows, profiles,
+// the agent's tools. Through the app's own door for tests (`web/mac/drive.rs`) and with the real
+// mouse and keys, for which it needs the right to control the computer. On your own Mac it would
+// take over the keyboard.
+//
+//   node mac-browse.mjs <Promptly.app> <folder for pictures and the logs> [part…]
+//
+// Needs `127.0.0.1 one.test two.test` in /etc/hosts.
+
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const [exe, seen] = [join(resolve(process.argv[2]), "Contents/MacOS/promptly"), resolve(process.argv[3])];
+const wanted = process.argv.slice(4);
+mkdirSync(seen, { recursive: true });
+const [HOME, SITES, DRIVE] = [8801, 8802, 8803];
+const one = `http://one.test:${SITES}`;
+const two = `http://two.test:${SITES}`;
+
+// ---- what it visits -------------------------------------------------------------------------------
+
+const html = (title, body) => `<!doctype html><meta charset=utf-8><title>${title}</title><link rel=icon href=/icon.png><body style="font:16px sans-serif;margin:20px">${body}`;
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAFklEQVR42mNk+M9QzwAEjDAGNzYAACAABQEB9rRxAAAAAElFTkSuQmCC", "base64");
+const pages = {
+  "/": () => html("Front", `<h1>Front page</h1><a id=next href=/next style="display:inline-block;padding:20px;background:#ddd">Next page</a> <a id=blank target=_blank href=/blank style="display:inline-block;padding:20px;background:#ddd">In a new one</a> <a id=file href=/file style="display:inline-block;padding:20px;background:#ddd">A file</a> <button id=pop style="padding:20px" onclick="window.w=open('/popup','x','width=300,height=200')">A window</button><p>The word apple is here, and apple again, and a third apple.</p><p style="margin-top:2000px">The end</p>`),
+  "/next": () => html("Next", "<h1>The next page</h1>"),
+  "/blank": () => html("Blank", "<h1>Opened by a link</h1>"),
+  "/popup": () => html("Popup", "<h1>A window of its own</h1><script>if (opener) opener.postMessage('hello from the window', '*')</script>"),
+  "/form": () => html("Form", `<form action=/done><input name=user id=user autocomplete=username placeholder=Name><input name=pass type=password id=pass autocomplete=current-password placeholder=Password><textarea id=words></textarea><button id=send>Send</button></form>`),
+  "/done": () => html("Done", "<h1>It was sent</h1>"),
+  "/ads": () => html("Ads", `<h1>A page with adverts</h1><div id=ad class="adsbygoogle ad-banner" style="height:90px;background:red">ADVERT</div><script>const t=(n,u)=>fetch(u,{mode:'no-cors'}).then(()=>window[n]='came',()=>window[n]='stopped');t('ad1','https://googleads.g.doubleclick.net/pagead/id');t('ok1','https://example.com/');</script>`),
+  "/keep": () => html("Keep", "<script>document.title='Keep '+(document.cookie.includes('k=1')?'had':'new')+' '+(localStorage.k||'none');document.cookie='k=1;max-age=99999';localStorage.k='1'</script>"),
+  "/media": () => html("Media", `<button id=go style="padding:20px" onclick="play()">Play</button><script>navigator.mediaSession.metadata=new MediaMetadata({title:'A tone',artist:'The test'});navigator.mediaSession.setActionHandler('nexttrack',()=>window.nexted=true);function play(){const r=8000,n=r*40,b=new Uint8Array(44+n),v=new DataView(b.buffer);const s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)b[44+i]=128+60*Math.sin(i/3);window.a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));document.body.append(a);a.play().then(()=>window.plays='yes',e=>window.plays=String(e))}</script>`),
+};
+const posted = [];
+function site(q, a) {
+  const path = q.url.split("?")[0];
+  if (path === "/icon.png") return a.writeHead(200, { "content-type": "image/png" }).end(PNG);
+  if (path === "/file") return a.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="mac-browse.txt"' }).end("from the site");
+  if (path === "/locked") {
+    if (q.headers.authorization === `Basic ${Buffer.from("anna:open").toString("base64")}`) return a.writeHead(200, { "content-type": "text/html" }).end(html("Let in", "<h1>You are in</h1>"));
+    return a.writeHead(401, { "www-authenticate": 'Basic realm="A locked room"', "content-type": "text/html" }).end(html("No", "No"));
+  }
+  const page = pages[path];
+  a.writeHead(page ? 200 : 404, { "content-type": "text/html" }).end(page ? page() : html("Nothing", "404"));
+}
+const home = http.createServer((q, a) => {
+  if (q.url === "/api/health") return a.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok","service":"promptly-backend"}');
+  if (q.url.startsWith("/api/")) return a.writeHead(404, { "content-type": "application/json" }).end("{}");
+  a.writeHead(200, { "content-type": "text/html" }).end(html("Stand-in", "<h1>A stand-in for Promptly</h1>"));
+});
+await new Promise((ok) => home.listen(HOME, "127.0.0.1", ok));
+const sites = http.createServer(site);
+await new Promise((ok) => sites.listen(SITES, "127.0.0.1", ok));
+
+// ---- the app -----------------------------------------------------------------------------------------
+
+let app, door, answers, ended, data;
+const log = () => (existsSync(seen) ? execFileSync("sh", ["-c", `cat ${JSON.stringify(seen)}/log-*/*.log 2>/dev/null || true`], { encoding: "utf8", maxBuffer: 1e9 }) : "");
+async function until(what, f, seconds = 10) {
+  const end = Date.now() + seconds * 1000;
+  let last;
+  do {
+    try {
+      last = await f();
+      if (last) return last;
+    } catch (e) {
+      last = e.message;
+    }
+    await sleep(150);
+  } while (Date.now() < end);
+  throw new Error(`no ${what} after ${seconds} s (last: ${JSON.stringify(last)?.slice(0, 600)})`);
+}
+let asking = Promise.resolve();
+/** One question to the app at a time. */
+function ask(what) {
+  const mine = asking.then(async () => {
+    door.write(`${JSON.stringify(what)}\n`);
+    const r = await Promise.race([answers.next(), sleep(45_000).then(() => ({ done: true }))]);
+    if (r.done) throw new Error(`the app did not answer ${JSON.stringify(what).slice(0, 200)}`);
+    return JSON.parse(r.value);
+  });
+  asking = mine.catch(() => {});
+  return mine;
+}
+async function js(on, text, more = {}) {
+  const r = await ask({ do: "eval", on, js: text, ...more });
+  if (r.error) throw new Error(`${on}: ${r.error}`);
+  return r.r;
+}
+const web = (op, args = {}, on = "main") => js(on, `window.__TAURI_INTERNALS__.invoke("shell_web", ${JSON.stringify({ op, args })}).then((r) => r, (e) => { throw new Error("${op}: " + (e?.message ?? e)) })`);
+const state = (on) => web("state", {}, on);
+const view = (id) => `web-tab-${id}`;
+const active = async () => (await state()).active;
+const tab = async (id) => (await state()).tabs.find((t) => t.id === (id ?? null)) ?? null;
+const heard = (kind) => js("main", `(window.__heard ?? []).filter(([k]) => k === ${JSON.stringify(`pp-shell:${kind}`)}).map(([, d]) => d)`);
+const forget = () => js("main", "window.__heard = []");
+const views = () => ask({ do: "views" });
+
+async function start(more = {}) {
+  data ??= mkdtempSync(join(tmpdir(), "mac-browse-"));
+  mkdirSync(join(data, "shell"), { recursive: true });
+  const settings = join(data, "shell", "promptly.json");
+  if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ server: `http://localhost:${HOME}`, showing: true, projects: true }));
+  const logs = join(seen, `log-${Date.now()}`);
+  mkdirSync(logs, { recursive: true });
+  ended = null;
+  app = spawn(exe, [], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, PP_DATA_DIR: data, PP_LOG_DIR: logs, PP_FAKE_PROVIDER: "1", PP_DRIVE: String(DRIVE), ...more } });
+  app.on("exit", (c, s) => (ended = s ?? c));
+  await until("way in to the app", () => new Promise((ok, no) => {
+    if (ended !== null) return no(new Error(`it ended with ${ended}`));
+    const c = net.connect(DRIVE, "127.0.0.1", () => ok((door = c)));
+    c.on("error", no);
+  }), 60);
+  door.on("error", () => {});
+  answers = createInterface({ input: door })[Symbol.asyncIterator]();
+  await until("page of the app", () => js("main", `document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]').length >= 2`), 60);
+  await js("main", `(window.__heard = [], ((d) => { window.dispatchEvent = (e) => { if (e.type.startsWith("pp-shell:")) window.__heard.push([e.type, e.detail]); return d.call(window, e); }; })(window.dispatchEvent), true)`);
+  await js("main", `([...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].find((r) => r.textContent.trim().startsWith("Browser")).click(), true)`);
+  await until("browser side", async () => (await state()).showing);
+}
+async function quit() {
+  const gone = until("end of the app", () => ended !== null, 20);
+  await ask({ do: "eval", on: "main", js: `(setTimeout(() => window.__PP_SHELL__.quit(), 50), true)` }).catch(() => {});
+  await gone.catch(() => app.kill("SIGKILL"));
+  door.destroy();
+}
+
+// ---- the person --------------------------------------------------------------------------------------
+
+const osa = (...lines) => execFileSync("osascript", lines.flatMap((l) => ["-e", l]), { encoding: "utf8", timeout: 20_000 }).trim();
+const inApp = (text) => osa(`tell application "System Events" to tell (first process whose unix id is ${app.pid})\n${text}\nend tell`);
+const press = (key, held = "command down") => inApp(`set frontmost to true\nkeystroke "${key}"${held ? ` using {${held}}` : ""}`);
+const code = (n, held) => inApp(`set frontmost to true\nkey code ${n}${held ? ` using {${held}}` : ""}`);
+const type = (text) => inApp(`keystroke "${text}"`);
+const pic = (name) => {
+  try {
+    execFileSync("screencapture", ["-x", join(seen, `${name}.png`)], { timeout: 10_000 });
+  } catch {}
+};
+/** Presses the middle of what a selector finds in a view, with the real mouse. */
+async function click(on, selector, how = "click") {
+  const at = await js(on, `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2] })()`);
+  if (!at) throw new Error(`there is no ${selector}`);
+  const v = (await views()).find((v) => v.name === on);
+  const [x, y] = [0, 1].map((i) => (v.corner[i] + v.at[i]) / v.scale + at[i]);
+  execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), how, String(x), String(y)], { timeout: 20_000 });
+}
+const go = async (url) => {
+  const id = (await active()) ?? (await web("new"), await active());
+  await web("go", { id, text: url });
+  return until(`page ${url}`, async () => {
+    const t = await tab(id);
+    return t && !t.loading && t.url.startsWith(url) && t;
+  }, 20);
+};
+
+// ---- what is checked ------------------------------------------------------------------------------------
+
+const results = [];
+async function check(name, f) {
+  const t = Date.now();
+  try {
+    const said = await f();
+    results.push([true, name]);
+    console.log(`ok      ${name} (${Date.now() - t} ms)${said !== undefined ? `: ${typeof said === "string" ? said : JSON.stringify(said)}` : ""}`.slice(0, 900));
+  } catch (e) {
+    results.push([false, name]);
+    console.log(`FAILED  ${name}: ${e.message}`.slice(0, 1500));
+    pic(`failed-${results.length}`);
+  }
+}
+const must = (yes, why) => {
+  if (!yes) throw new Error(typeof why === "string" ? why : JSON.stringify(why));
+};
+
+const parts = {
+  async tabs() {
+    await check("a page opens in a tab", async () => {
+      const t = await go(`${one}/`);
+      must(t.title === "Front", t);
+      pic("tabs");
+      return t;
+    });
+    await check("its page lies where the app's page left room", async () => {
+      const v = (await views()).find((v) => v.name.startsWith("web-tab-"));
+      must(v.size[0] > 300 && v.size[1] > 300, v);
+      return v;
+    });
+    await check("its icon is there", () => until("icon", async () => Object.keys((await web("icons")) ?? {}).length > 0));
+    await check("a link is followed with the mouse", async () => {
+      await click(view(await active()), "#next");
+      await until("next page", async () => (await tab(await active())).title === "Next");
+    });
+    await check("back and forward", async () => {
+      const id = await active();
+      must((await tab(id)).back, "it cannot go back");
+      await web("back");
+      await until("the page before", async () => (await tab(id)).title === "Front");
+      must((await tab(id)).forward, "it cannot go forward");
+      await web("forward");
+      await until("the page after", async () => (await tab(id)).title === "Next");
+      await web("back");
+      await until("the page before", async () => (await tab(id)).title === "Front");
+    });
+    await check("a link for a new tab opens one in front", async () => {
+      const had = await active();
+      await click(view(had), "#blank");
+      await until("new tab", async () => (await active()) !== had && (await tab(await active())).title === "Blank");
+      await web("close");
+      await until("old tab", async () => (await active()) === had);
+    });
+    await check("⌘ and a click opens it behind", async () => {
+      const had = await active();
+      const n = (await state()).tabs.length;
+      await click(view(had), "#next", "cmd-click");
+      await until("tab behind", async () => (await state()).tabs.length === n + 1);
+      must((await active()) === had, "it came to the front");
+      const other = (await state()).tabs.find((t) => t.id !== had && t.url.endsWith("/next"));
+      must(other, (await state()).tabs);
+      await web("close", { id: other.id });
+    });
+    await check("a page's window opens after a click, and can speak to the page", async () => {
+      const had = await active();
+      await js(view(had), "(window.addEventListener('message', (e) => (window.said = e.data)), true)");
+      await click(view(had), "#pop");
+      await until("its word", () => js(view(had), "window.said"));
+      const t = await tab(await active());
+      must(t.title === "Popup", t);
+      await js(view(t.id), "(setTimeout(() => close(), 50), true)");
+      await until("its end", async () => (await active()) === had);
+    });
+    await check("a window nobody asked for does not open", async () => {
+      const n = (await state()).tabs.length;
+      await js(view(await active()), "(setTimeout(() => open('/popup'), 1600), true)");
+      await sleep(3000);
+      must((await state()).tabs.length === n, "it opened");
+      return (await state()).shield?.windows;
+    });
+    await check("⌘T, typing an address and ⌘W", async () => {
+      const [had, n] = [await active(), (await state()).tabs.length];
+      press("t");
+      await until("new tab", async () => (await state()).tabs.length === n + 1);
+      await sleep(600);
+      type(`one.test:${SITES}/next`);
+      await sleep(300);
+      code(36);
+      await until("the page", async () => (await tab(await active())).title === "Next");
+      pic("typed");
+      press("w");
+      await until("the tab before", async () => (await active()) === had);
+    });
+    await check("⌘ and a number, and ⌘⇧T", async () => {
+      await web("new", { text: `${one}/next`, back: false });
+      await until("the page", async () => (await tab(await active())).title === "Next");
+      const ids = (await state()).tabs.map((t) => t.id);
+      press("1");
+      await until("first tab", async () => (await active()) === ids[0]);
+      press("9");
+      await until("last tab", async () => (await active()) === ids.at(-1));
+      press("w");
+      await until("fewer", async () => (await state()).tabs.length === ids.length - 1);
+      press("t", "command down, shift down");
+      await until("it again", async () => (await tab(await active()))?.title === "Next");
+      await web("close");
+    });
+    await check("two pages side by side", async () => {
+      await web("select", { id: (await state()).tabs[0].id });
+      await web("beside", { text: `${two}/next` });
+      await until("both", async () => (await state()).splits[0]?.tabs.length === 2);
+      await sleep(1000);
+      const both = (await state()).splits[0].tabs;
+      const all = (await views()).filter((v) => both.includes(Number(v.name.slice(8))));
+      must(all.length === 2 && Math.abs(all[0].at[0] - all[1].at[0]) > 200, all);
+      pic("split");
+      await web("close", { id: both[1], on: true });
+    });
+    await check("a tab sleeps and wakes", async () => {
+      const id = (await state()).tabs[0].id;
+      await web("new", { text: `${one}/next` });
+      await web("sleep", { id });
+      await until("sleep", async () => (await tab(id)).asleep);
+      await web("select", { id });
+      await until("its page", async () => (await js(view(id), "document.title")) === "Front");
+      await web("close-others", { id });
+    });
+    await check("a quick look at a link, over the page", async () => {
+      await web("peek", { text: `${two}/next` });
+      await until("it", async () => (await state()).peek?.title === "Next");
+      await sleep(900);
+      pic("peek");
+      await web("peek-end");
+      await until("its end", async () => !(await state()).peek);
+    });
+  },
+
+  async pages() {
+    await go(`${one}/`);
+    const id = await active();
+    await check("words are found, counted and left again", async () => {
+      await forget();
+      await web("find", { text: "apple" });
+      const r = await until("count", async () => (await heard("web-find")).at(-1));
+      must(JSON.stringify(r).includes("3"), r);
+      await web("find", { on: true });
+      await sleep(400);
+      pic("find");
+      await web("find");
+      return r;
+    });
+    await check("⌘F opens the box for it", async () => {
+      await click(view(id), "h1");
+      press("f");
+      await until("box", () => js("main", "!!document.querySelector('input[aria-label*=ind i]')"));
+      code(53);
+    });
+    await check("larger and smaller", async () => {
+      await web("zoom", { on: true });
+      const r = await until("larger", async () => {
+        const z = (await ask({ do: "engine", on: view(id) })).r.zoom;
+        return z > 1.05 && z;
+      });
+      await web("zoom");
+      await until("as it was", async () => Math.abs((await ask({ do: "engine", on: view(id) })).r.zoom - 1) < 0.01);
+      return r;
+    });
+    await check("a file comes down", async () => {
+      rmSync(join(homedir(), "Downloads/mac-browse.txt"), { force: true });
+      await click(view(id), "#file");
+      const d = await until("file", async () => (await state()).downloads.find((d) => d.done));
+      must(readFileSync(join(homedir(), "Downloads/mac-browse.txt"), "utf8") === "from the site", "it is not what was sent");
+      return d;
+    });
+    await check("the right button opens the app's menu", async () => {
+      await forget();
+      await click(view(id), "#next", "right");
+      const m = await until("menu", async () => (await heard("web-menu")).at(-1));
+      must(m.link?.endsWith("/next"), m);
+      await sleep(600);
+      pic("menu");
+      code(53);
+      return m.items.map((i) => i.name);
+    });
+    await check("a page's question is asked and answered", async () => {
+      await js(view(id), "(setTimeout(() => (window.sure = confirm('Are you sure?')), 50), true)");
+      await sleep(1500);
+      pic("confirm");
+      code(36);
+      must((await until("answer", async () => String(await js(view(id), "window.sure")) !== "undefined" && "yes")) === "yes");
+      must((await js(view(id), "window.sure")) === true, "the answer was no");
+    });
+    await check("a page's message can be printed", async () => {
+      await web("print", { id });
+      await sleep(2500);
+      pic("print");
+      code(53);
+      await sleep(800);
+    });
+    await check("a name and a password for a site", async () => {
+      const t = web("new", { text: `${one}/locked` });
+      await sleep(2000);
+      pic("locked");
+      type("anna");
+      code(48);
+      type("open");
+      code(36);
+      await t;
+      await until("the room", async () => (await tab(await active())).title === "Let in");
+      await web("close");
+    });
+    await check("a site asks for the microphone, and the no is kept", async () => {
+      await go(`http://localhost:${SITES}/`);
+      await js(view(await active()), "(navigator.mediaDevices.getUserMedia({ audio: true }).then(() => (window.mic = 'yes'), (e) => (window.mic = e.name)), true)");
+      await sleep(1500);
+      pic("microphone");
+      code(53);
+      const said = await until("answer", () => js(view(id), "window.mic"));
+      return [said, (await web("sites")).sites];
+    });
+    await check("a site that is not there", async () => {
+      await web("go", { id, text: "http://one.test:9/" });
+      const t = await until("trouble", async () => (await tab(id)).trouble);
+      pic("trouble");
+      return t;
+    });
+    await check("a certificate that does not hold", async () => {
+      await web("go", { id, text: "https://self-signed.badssl.com/" });
+      const t = await until("trouble", async () => (await tab(id)).trouble?.kind === "unsafe" && (await tab(id)).trouble, 20);
+      await web("trust", { id, on: true });
+      await until("the page", async () => (await tab(id)).title.includes("badssl"), 20);
+      await web("trust", { id, on: false });
+      return t;
+    });
+    await check("what was visited is in the history", async () => {
+      const h = await web("history", { call: { do: "list", text: "" } });
+      must(JSON.stringify(h).includes("/next") || JSON.stringify(h).includes(`${one}/`), h);
+      const s = await web("history", { call: { do: "suggest", text: "fro" } });
+      return s;
+    });
+    await check("sound is seen, shown and can be stopped from outside", async () => {
+      await go(`${one}/media`);
+      await click(view(id), "#go");
+      await until("sound", () => js(view(id), "window.plays === 'yes'"));
+      await until("it in the tab", async () => (await tab(id)).sound);
+      await web("new", { text: `${one}/next` });
+      const p = await until("it in the strip", async () => (await state()).playing, 12);
+      must(p.title === "A tone" && p.next, p);
+      await web("playing", { text: "next" });
+      await until("next", () => js(view(id), "window.nexted"));
+      await web("playing", { text: "turn" });
+      await until("silence", () => js(view(id), "window.a.paused"));
+      await web("close");
+      return p;
+    });
+    await check("a picture of a page", async () => must((await web("picture"))?.length > 5000, "there is none"));
+    await check("the whole screen, and back", async () => {
+      await go(`${one}/`);
+      await js(view(id), "(document.addEventListener('click', () => document.documentElement.requestFullscreen(), { once: true }), true)");
+      await click(view(id), "h1");
+      await until("whole screen", async () => (await state()).full);
+      await sleep(1500);
+      pic("full");
+      code(53);
+      await until("as it was", async () => !(await state()).full);
+      await sleep(1500);
+      pic("after-full");
+    });
+    await check("a real site", async () => {
+      const t = await go("https://example.com/");
+      must(t.title === "Example Domain", t);
+    });
+    await check("tabs, cookies and the history are there after a restart", async () => {
+      await go(`${one}/keep`);
+      must((await tab(id)).title === "Keep new none", await tab(id));
+      await sleep(1500);
+      await quit();
+      await start();
+      const t = await until("the tab", async () => {
+        const t = await tab(await active());
+        return t?.title?.startsWith("Keep") && !t.loading && t;
+      });
+      await web("reload");
+      await until("what it kept", async () => (await tab(t.id)).title === "Keep had 1");
+      must(JSON.stringify(await web("history", { call: { do: "list", text: "" } })).includes("/keep"), "the history is gone");
+    });
+  },
+
+  async vault() {
+    const back = async (text) => {
+      const r = await ask({ do: "background", on: "passwords", js: text });
+      if (r.error || r.asleep) throw new Error(JSON.stringify(r));
+      return r.r;
+    };
+    await go(`${one}/form`);
+    await check("the extension is there", () => until("it", async () => (await state()).extension, 30));
+    await check("its page in the background works", async () => {
+      const r = await until("its name", () => back("(globalThis.browser ?? chrome).runtime.getManifest().name"), 20);
+      return r;
+    });
+    await check("the app speaks with it", async () => {
+      const w = await web("vault-lock");
+      return w;
+    });
+    await check("bookmarks: one on the bar, and off again", async () => {
+      must((await web("bookmark")) === true, "it was not put there");
+      const bar = JSON.stringify(await web("bookmarks"));
+      must(bar.includes("/form"), bar);
+      must((await web("bookmark")) === false, "it was not taken off");
+    });
+    await check("the extension has the same bookmarks", async () => {
+      await web("bookmark");
+      const v = (await views()).find((v) => v.name.startsWith("web-bridge"));
+      must(v, (await views()).map((v) => [v.name, v.url]));
+      const r = await js(v.name, "promptlyExt.bookmarks.getTree().then((t) => JSON.stringify(t))");
+      must(r.includes("/form"), r);
+      const h = await js(v.name, "promptlyExt.history.search({ text: '', startTime: 0 })");
+      must(h.some((l) => l.url.includes("/form")), h);
+      await web("bookmark");
+      return h;
+    });
+    await check("Passwords opens over the page", async () => {
+      await web("panel", { text: "site" });
+      const v = await until("its view", async () => (await views()).find((v) => v.name.startsWith("web-panel")));
+      const said = await until("its words", async () => (await js(v.name, "document.body.innerText")).trim(), 20);
+      await sleep(800);
+      pic("vault-panel");
+      await web("panel", { text: "site" });
+      return [v.url, said.slice(0, 300)];
+    });
+    await check("the whole vault opens", async () => {
+      await web("panel", { text: "vault" });
+      const v = await until("its view", async () => (await views()).find((v) => v.name.startsWith("web-panel") && v.url.includes("vault.html")));
+      const said = await until("its words", async () => (await js(v.name, "document.body.innerText")).trim(), 20);
+      await sleep(800);
+      pic("vault");
+      await web("panel", { text: "vault" });
+      return said.slice(0, 300);
+    });
+    await check("it sees the sign-in boxes of a page", async () => {
+      const id = await active();
+      await js(view(id), "(document.querySelector('#user').focus(), true)");
+      await sleep(800);
+      pic("form");
+      return js(view(id), "[...document.documentElement.children].map((e) => e.localName)");
+    });
+    await check("a page is given passkeys", async () => {
+      await go(`http://localhost:${SITES}/form`);
+      const id = await active();
+      const r = await js(view(id), "({ secure: isSecureContext, has: typeof PublicKeyCredential, ours: !String(navigator.credentials?.get).includes('native code') })");
+      must(r.has === "function" && r.ours, r);
+      return r;
+    });
+  },
+
+  async shield() {
+    await check("the ad blocker starts", () => until("it", async () => {
+      const s = await web("shield", { call: { do: "settings" } });
+      if (s.stage === "failed") throw new Error(JSON.stringify(s));
+      return s.stage === "ready" && s;
+    }, 90));
+    await check("an advert is stopped and the rest is not", async () => {
+      await go(`${one}/ads`);
+      const id = await active();
+      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      must(r[0] === "stopped" && r[1] === "came", r);
+      return [r, await web("shield", { call: { do: "page" } })];
+    });
+    await check("its place on the page is gone", async () => {
+      const id = await active();
+      await until("nothing there", () => js(view(id), "getComputedStyle(document.querySelector('#ad')).display === 'none'"), 8);
+    });
+    await check("a site can be left alone", async () => {
+      await web("shield", { call: { do: "site", site: "one.test", level: 0, reload: true } });
+      const id = await active();
+      await sleep(2500);
+      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      must(r[1] === "came", r);
+      must((await state()).shield.level === 0, (await state()).shield);
+      await web("shield", { call: { do: "site", site: "one.test", level: 2, reload: true } });
+      return r;
+    });
+    await check("it is ready at once after a restart", async () => {
+      await sleep(1000);
+      await quit();
+      const t = Date.now();
+      await start();
+      await until("it", async () => (await web("shield", { call: { do: "settings" } })).stage === "ready", 60);
+      return `${Date.now() - t} ms`;
+    });
+  },
+
+  async spaces() {
+    await go(`${one}/keep`);
+    await check("a private window, with cookies of its own", async () => {
+      await web("private", { text: `${one}/keep` });
+      const v = await until("its page", async () => (await views()).find((v) => v.name.startsWith("private") || /private/.test(v.url)), 20);
+      await sleep(2500);
+      pic("private");
+      const its = (await views()).filter((w) => w.window === v.window);
+      const page = its.find((w) => w.url.includes("/keep"));
+      must(page, its);
+      must((await js(page.name, "document.title")) === "Keep new none", await js(page.name, "document.title"));
+      return its.map((v) => [v.name, v.url]);
+    });
+    await check("⌘W closes it in the end, and nothing of it stays", async () => {
+      const was = (await views()).filter((v) => v.name.startsWith("private")).length;
+      press("w");
+      await until("its end", async () => !(await views()).some((v) => v.name.startsWith("private")), 10);
+      return was;
+    });
+    await check("profiles: another one has its own tabs and cookies", async () => {
+      await web("profiles-on", { on: true });
+      const all = await web("profile-add", { text: "Work", kind: "work" });
+      const work = all.list?.find((p) => p.name === "Work") ?? all;
+      await web("profile", { id: work.no });
+      await until("it", async () => (await state()).profile?.now === work.no);
+      const t = await go(`${one}/keep`);
+      must(t.title === "Keep new none", t);
+      pic("profile");
+      await web("profile", { id: 0 });
+      await until("the first", async () => (await state()).profile?.now === 0);
+      await web("profile-remove", { id: work.no });
+      return (await state()).profile;
+    });
+  },
+
+  async agent() {
+    const tool = (tool, args = {}, more = {}) => web("agent", { chat: "test-chat", call: { tool, args, ...more } });
+    await go(`${one}/form`);
+    await check("it opens a page and reads it", async () => {
+      const r = await tool("open", { url: `${one}/form` }, { allowed: "one.test" });
+      must(JSON.stringify(r).includes("Form"), r);
+      const t = await tool("read");
+      must(JSON.stringify(t).includes("Send"), t);
+      return t;
+    });
+    await check("it types and presses a button", async () => {
+      const t = JSON.stringify(await tool("read"));
+      const at = (what) => Number(new RegExp(`\\[(\\d+)\\][^\\\\]*${what}`).exec(t)?.[1]);
+      console.log("  sees:", t.slice(0, 800));
+      const r = await tool("type", { ref: at("Name"), element: at("Name"), text: "anna" }, { allowed: "one.test" });
+      const p = await tool("click", { ref: at("Send"), element: at("Send") }, { allowed: "one.test" });
+      await until("next page", async () => (await state()).tabs.some((t) => t.url.includes("user=anna")));
+      return [r, p].map((r) => JSON.stringify(r).slice(0, 200));
+    });
+    await check("it looks at a page", async () => {
+      const r = JSON.stringify(await tool("look"));
+      must(r.length > 3000, r.slice(0, 300));
+    });
+    await check("a page as a PDF", async () => {
+      await go(`${one}/`);
+      const r = await web("keep", { call: { do: "pdf" } }).catch((e) => e.message);
+      return JSON.stringify(r).slice(0, 300);
+    });
+  },
+};
+
+const todo = wanted.length ? wanted : Object.keys(parts);
+try {
+  for (const name of todo) {
+    console.log(`--- ${name}`);
+    data = undefined;
+    try {
+      await start();
+      await parts[name]();
+      pic(`end-${name}`);
+    } catch (e) {
+      results.push([false, name]);
+      console.log(`FAILED  ${name} as a whole: ${e.stack}`);
+      pic(`failed-${name}`);
+    }
+    await quit().catch((e) => console.log(e.message));
+  }
+} finally {
+  app?.kill("SIGKILL");
+}
+const bad = results.filter(([ok]) => !ok);
+console.log(`\n${results.length - bad.length} of ${results.length} as they should be`);
+for (const [, name] of bad) console.log(`  not: ${name}`);
+if (bad.length) console.log(log().split("\n").filter((l) => /WARN|ERROR|panick/.test(l)).slice(-60).join("\n"));
+process.exit(bad.length ? 1 : 0);

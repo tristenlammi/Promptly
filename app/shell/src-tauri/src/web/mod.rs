@@ -24,7 +24,7 @@ mod import;
 mod keep;
 mod kin;
 #[cfg(target_os = "macos")]
-mod mac;
+pub mod mac;
 #[cfg_attr(target_os = "macos", path = "mac/menu.rs")]
 mod menu;
 mod passwords;
@@ -1254,15 +1254,19 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 return Err("That file is not there any more.".into());
             };
             let done = if op == "download-show" {
-                std::process::Command::new("explorer.exe")
-                    .arg("/select,")
+                let how = match cfg!(windows) {
+                    true => ("explorer.exe", "/select,"),
+                    false => ("open", "-R"),
+                };
+                std::process::Command::new(how.0)
+                    .arg(how.1)
                     .arg(&path)
                     .spawn()
                     .map(|_| ())
             } else {
                 open::that_detached(&path)
             };
-            done.map_err(|_| "Windows could not open it.")?;
+            done.map_err(|_| "Your computer could not open it.")?;
         }
         "downloads-clear" => {
             with(app, |i| i.downloads.retain(|d| d.done.is_none()));
@@ -1286,7 +1290,7 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             sync::touched(app);
             return Ok(sites::state(app).await);
         }
-        // Is it the computer's browser? `on`: opens Windows' settings, where that is chosen.
+        // Is it the computer's browser? `on`: opens Windows' settings, where that is chosen; a Mac asks.
         "default" => {
             if a.on == Some(true) {
                 crate::links::choose().await?;

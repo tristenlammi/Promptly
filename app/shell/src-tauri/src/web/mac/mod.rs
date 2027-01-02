@@ -4,6 +4,8 @@
 //! Everything of WebKit's lives on the main thread. What others ask of it goes there and back.
 
 pub mod ask;
+#[cfg(debug_assertions)]
+pub mod drive;
 pub mod extend;
 pub mod extras;
 pub mod marks;

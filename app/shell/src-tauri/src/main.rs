@@ -218,6 +218,8 @@ fn main() {
             promptly::away::follow(app.handle(), away);
             promptly::there::follow(app.handle());
             web::sweep(app.handle());
+            #[cfg(all(target_os = "macos", debug_assertions))]
+            web::mac::drive::listen(app.handle());
             tray::build(app.handle())?;
             #[cfg(target_os = "macos")]
             {

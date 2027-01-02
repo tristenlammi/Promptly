@@ -9,6 +9,8 @@ name: Mac app
 #            the scripted agent.
 #   app    : builds Promptly.app and the .dmg, opens it the way a person does, and keeps a
 #            picture of it.
+#   browser: a debug build of the same, and its browser side used for real (`mac-browse.mjs`), on
+#            the newest macOS and on the oldest the Passwords extension runs on.
 #
 # Standard runners only (free on a public repository). Nothing here reads a secret, signs with
 # an Apple account or publishes: the app is signed "ad hoc", which a Mac needs to run it at all,
@@ -16,9 +18,10 @@ name: Mac app
 
 on:
   push:
-    branches: [main, mac-app]
+    branches: [main, mac-app, mac-browser]
     paths:
       - "app/**"
+      - "passwords/**"
       - ".github/workflows/mac.yml"
   workflow_dispatch:
 
@@ -151,15 +154,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: app/ui/package-lock.json
+          cache-dependency-path: |
+            app/ui/package-lock.json
+            frontend/package-lock.json
 
-      - name: "UI: packages"
-        working-directory: app/ui
-        run: npm ci --no-audit --no-fund
+      - name: Packages, and the Passwords extension
+        run: |
+          npm --prefix ui ci --no-audit --no-fund & ui=$!
+          npm --prefix ../frontend ci --no-audit --no-fund
+          (cd ../passwords/extension && node build.mjs safari --app)
+          wait $ui
 
       - name: Build Promptly.app and the .dmg
         working-directory: app/shell/src-tauri
-        run: npx --yes @tauri-apps/cli@2 build --verbose
+        run: npx --yes @tauri-apps/cli@2 build --verbose --config mac-bundle.conf.json
 
       - name: Look at what was built
         run: |
@@ -201,3 +209,77 @@ jobs:
           name: mac-app
           path: app/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
+
+  browser-build:
+    name: Build it for the browser's tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          cache-on-failure: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/ui/package-lock.json
+            frontend/package-lock.json
+
+      - name: Packages, and the Passwords extension
+        run: |
+          npm --prefix ui ci --no-audit --no-fund & ui=$!
+          npm --prefix ../frontend ci --no-audit --no-fund
+          (cd ../passwords/extension && node build.mjs safari --app)
+          wait $ui
+
+      - name: Build a debug Promptly.app
+        working-directory: app/shell/src-tauri
+        run: |
+          npx --yes @tauri-apps/cli@2 build --debug --bundles app --config mac-bundle.conf.json
+          tar -czf "$RUNNER_TEMP/debug-app.tgz" -C ../../target/debug/bundle/macos Promptly.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-app
+          path: ${{ runner.temp }}/debug-app.tgz
+          retention-days: 2
+
+  browser:
+    name: Browser, ${{ matrix.part }} (${{ matrix.os }})
+    needs: browser-build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+        part: [tabs, pages, vault, shield, spaces agent]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: debug-app
+      - name: Use its browser side
+        run: |
+          tar -xzf debug-app.tgz
+          echo "127.0.0.1 one.test two.test" | sudo tee -a /etc/hosts
+          node app/scripts/mac-browse.mjs Promptly.app "$RUNNER_TEMP/seen" ${{ matrix.part }}
+      - name: Keep the pictures and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/seen

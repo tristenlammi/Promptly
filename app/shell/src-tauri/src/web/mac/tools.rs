@@ -32,7 +32,7 @@ pub async fn run(
     .await?
 }
 
-type Said = Answer<Option<Value>>;
+pub(super) type Said = Answer<Option<Value>>;
 
 unsafe fn go(view: &WKWebView, here: MainThreadMarker, what: &str, p: &Value, answer: Said) {
     match what {
@@ -117,7 +117,7 @@ fn body(script: &str) -> String {
     format!("{before}\n;return JSON.stringify({{ v: await (\n{last}\n) }});")
 }
 
-unsafe fn evaluate(view: &WKWebView, here: MainThreadMarker, p: &Value, answer: Said) {
+pub(super) unsafe fn evaluate(view: &WKWebView, here: MainThreadMarker, p: &Value, answer: Said) {
     let Some(script) = p["expression"].as_str() else {
         return answer.is(None);
     };
