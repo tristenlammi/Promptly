@@ -232,6 +232,13 @@ pub fn new_page(app: &Space, id: u32) {
     });
 }
 
+/// Whether nothing is to be stopped on a page: it is off for the site, or a machine at home.
+#[cfg(target_os = "macos")]
+pub fn left_alone(app: &Space, url: &Url) -> bool {
+    let host = record::site_of(url.as_str());
+    host.is_some_and(|h| record(app, |r| r.off || r.level(&h) == record::OFF))
+}
+
 /// Something was stopped on the page of a tab.
 #[cfg(target_os = "macos")]
 pub fn heard_stopped(app: &Space, id: u32, url: &str) {
@@ -471,7 +478,10 @@ pub async fn run(app: &Space, id: Option<u32>, what: &Value) -> Result<Value, St
         "site" => {
             let (site, level) = (site()?, what["level"].as_u64().unwrap_or(2).min(3) as u8);
             choose(app, |r| r.set(&site, level)).await?;
+            #[cfg(windows)]
             changed(app).await?;
+            #[cfg(target_os = "macos")]
+            changed_soon(app).await?;
             // The page the panel was opened on.
             if let Some(v) = tab.filter(|_| what["reload"] == json!(true)) {
                 let _ = v.reload();
@@ -532,6 +542,18 @@ async fn changed(app: &Space) -> Result<(), String> {
         tracing::warn!("the ad blocker did not take a setting: {e}");
         "That did not reach the ad blocker. Close Promptly and open it again.".to_owned()
     })
+}
+
+/// The same, but it is not waited for long. On a Mac the ad blocker may be busy with its lists for
+/// a good while, and what matters most of a site's setting does not wait for it (`left_alone`).
+#[cfg(target_os = "macos")]
+async fn changed_soon(app: &Space) -> Result<(), String> {
+    let at = app.clone();
+    let done = tauri::async_runtime::spawn(async move { changed(&at).await });
+    match tokio::time::timeout(Duration::from_secs(2), done).await {
+        Ok(Ok(done)) => done,
+        _ => Ok(()),
+    }
 }
 
 async fn page(app: &Space, tab: Option<Webview>) -> Value {

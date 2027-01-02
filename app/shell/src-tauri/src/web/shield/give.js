@@ -18,11 +18,16 @@ async (want) => {
     // It does not wait for the engine to have this one.
     const TRUSTED = 8000000;
     for (let i = 0; i < 40; i++) {
-      const [rule] = await dnr.getDynamicRules({ ruleIds: [TRUSTED] });
+      // (WebKit gives all of them.)
+      const rule = (await dnr.getDynamicRules({ ruleIds: [TRUSTED] })).find((r) => r.id === TRUSTED);
       if (same(rule?.condition.requestDomains ?? [], modes.none)) break;
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+
+  // On a Mac the app itself has nothing stopped there, page by page (`left_alone`): WebKit takes
+  // many seconds for any rule that is new.
+  if (location.protocol === "webkit-extension:") return await ask({ what: "getEnabledRulesets" });
 
   // It knows sites by name only, and a home network is mostly addresses: a rule of our own, with a
   // number it leaves alone (its lists are below 5 000 000, its sites 8 000 000 and the one after,

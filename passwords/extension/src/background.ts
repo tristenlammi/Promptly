@@ -1073,6 +1073,8 @@ ext.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status === "complete" || info.url) {
     boot().then(() => updateBadge(tabId, tab.url));
   }
+  // WebKit tells of an address that changed without a load here, and nowhere else.
+  if (info.url && !ext.webNavigation.onHistoryStateUpdated) void send(tabId, 0, { t: "routeChanged" });
 });
 ext.tabs.onRemoved.addListener(async (tabId) => {
   for (const k of frameReports.keys()) if (k.startsWith(`${tabId}:`)) frameReports.delete(k);
@@ -1100,7 +1102,8 @@ ext.tabs.onRemoved.addListener(async (tabId) => {
 
 // Single-page apps change route with no load. Tell that frame to look again, within its
 // own budget. onHistoryStateUpdated is the only way to see pushState from outside the page.
-ext.webNavigation.onHistoryStateUpdated.addListener(({ tabId, frameId }) => {
+// WebKit has no such event: `tabs.onUpdated` above.
+ext.webNavigation.onHistoryStateUpdated?.addListener(({ tabId, frameId }) => {
   void send(tabId, frameId, { t: "routeChanged" });
 });
 

@@ -6,6 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::{DynBlock, RcBlock};
@@ -23,7 +24,8 @@ use objc2_web_kit::{
     WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
     WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
     WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision,
-    WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
+    WKWindowFeatures,
 };
 use url::Url;
 
@@ -82,6 +84,10 @@ pub trait Follows {
     /// Whether the whole page may go there.
     fn goes(&self, view: &WKWebView, to: &Url, way: &Way) -> bool {
         true
+    }
+    /// Whether nothing is to be stopped on that page.
+    fn left_alone(&self, to: &Url) -> bool {
+        false
     }
     /// It is on its way there.
     fn starts(&self, nav: u64, way: &Way) {}
@@ -165,14 +171,26 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl WKNavigationDelegate for Delegate {
-        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        #[unsafe(method(webView:decidePolicyForNavigationAction:preferences:decisionHandler:))]
         unsafe fn may_go(
             &self,
             view: &WKWebView,
             action: &WKNavigationAction,
-            answer: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+            how: &WKWebpagePreferences,
+            answer: &DynBlock<dyn Fn(WKNavigationActionPolicy, NonNull<WKWebpagePreferences>)>,
         ) {
-            answer.call((self.decide(view, action),));
+            let may = self.decide(view, action);
+            let main = action.targetFrame().is_some_and(|f| f.isMainFrame());
+            if main && may == WKNavigationActionPolicy::Allow {
+                // The ad blocker's own rules for one site take the engine many seconds to learn.
+                // This goes for the page that comes now.
+                let to = Url::parse(&way_of(action).to).ok();
+                let alone = to.is_some_and(|to| self.ivars().does.left_alone(&to));
+                if can(how, sel!(_setContentBlockersEnabled:)) {
+                    let _: () = msg_send![how, _setContentBlockersEnabled: !alone];
+                }
+            }
+            answer.call((may, NonNull::from(how)));
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -609,8 +627,10 @@ impl Delegate {
         if !was_there && nav == at.next.get() {
             at.under_way.set(false);
         }
-        let network = &*error.domain() == NSURLErrorDomain;
+        // A port that no browser goes to is the web view's own error, and like a network's.
         let code = error.code();
+        let port = code == 103 && error.domain().to_string() == "WebKitErrorDomain";
+        let network = port || &*error.domain() == NSURLErrorDomain;
         let status = match network {
             true => status_of(code),
             // Refused by the app, or a download.

@@ -185,7 +185,7 @@ const go = async (url) => {
   await web("go", { id, text: url });
   return until(`page ${url}`, async () => {
     const t = await tab(id);
-    return t && !t.loading && t.url.startsWith(url) && t;
+    return t && !t.loading && t.url.startsWith(url) && !["", "New tab"].includes(t.title) && t;
   }, 20);
 };
 
@@ -222,6 +222,16 @@ const parts = {
       return v;
     });
     await check("its icon is there", () => until("icon", async () => Object.keys((await web("icons")) ?? {}).length > 0));
+    await check("the mouse over a link is seen by the page", async () => {
+      const on = view(await active());
+      await js(on, "(document.querySelector('#next').addEventListener('mousemove', () => (window.over = true)), true)");
+      await click(on, "#next", "move");
+      await until("it", () => js(on, "window.over && document.querySelector('#next').matches(':hover')"));
+      await sleep(300);
+      try {
+        execFileSync("screencapture", ["-x", "-C", join(seen, "hover.png")]);
+      } catch {}
+    });
     await check("a link is followed with the mouse", async () => {
       await click(view(await active()), "#next");
       await until("next page", async () => (await tab(await active())).title === "Next");
@@ -259,10 +269,14 @@ const parts = {
       await js(view(had), "(window.addEventListener('message', (e) => (window.said = e.data)), true)");
       await click(view(had), "#pop");
       await until("its word", () => js(view(had), "window.said"));
-      const t = await tab(await active());
-      must(t.title === "Popup", t);
-      await js(view(t.id), "(setTimeout(() => close(), 50), true)");
-      await until("its end", async () => (await active()) === had);
+      // It asked for a size, so it is a window and no tab.
+      const own = (v) => v.name.startsWith("web-popup-");
+      const v = (await views()).find(own);
+      must(v && v.window !== "main" && v.url.endsWith("/popup"), (await views()).map((v) => [v.name, v.url]));
+      pic("popup");
+      await js(v.name, "(setTimeout(() => close(), 50), true)");
+      await until("its end", async () => !(await views()).some(own));
+      must((await active()) === had, "another tab is in front");
     });
     await check("a window nobody asked for does not open", async () => {
       const n = (await state()).tabs.length;
@@ -334,8 +348,10 @@ const parts = {
     await check("words are found, counted and left again", async () => {
       await forget();
       await web("find", { text: "apple" });
-      const r = await until("count", async () => (await heard("web-find")).at(-1));
-      must(JSON.stringify(r).includes("3"), r);
+      const r = await until("count", async () => {
+        const r = (await heard("web-find")).at(-1);
+        return r?.of === 3 && r;
+      });
       await web("find", { on: true });
       await sleep(400);
       pic("find");
@@ -412,9 +428,11 @@ const parts = {
       return [said, (await web("sites")).sites];
     });
     await check("a site that is not there", async () => {
-      await web("go", { id, text: "http://one.test:9/" });
+      await web("go", { id, text: "http://one.test:8899/" });
       const t = await until("trouble", async () => (await tab(id)).trouble);
       pic("trouble");
+      await web("go", { id, text: "http://one.test:9/" });
+      await until("the same for a port no browser goes to", async () => (await tab(id)).url.includes(":9/") && (await tab(id)).trouble);
       return t;
     });
     await check("a certificate that does not hold", async () => {
@@ -503,14 +521,13 @@ const parts = {
     });
     await check("the extension has the same bookmarks", async () => {
       await web("bookmark");
-      const v = (await views()).find((v) => v.name.startsWith("web-bridge"));
-      must(v, (await views()).map((v) => [v.name, v.url]));
-      const r = await js(v.name, "promptlyExt.bookmarks.getTree().then((t) => JSON.stringify(t))");
+      const asks = (what, ...args) => back(`(globalThis.browser ?? chrome).runtime.sendNativeMessage("org.promptly.app", ${JSON.stringify(JSON.stringify({ do: what, args }))}).then(String)`);
+      const r = await asks("bookmarks.getTree");
       must(r.includes("/form"), r);
-      const h = await js(v.name, "promptlyExt.history.search({ text: '', startTime: 0 })");
-      must(h.some((l) => l.url.includes("/form")), h);
+      const h = await asks("history.search", { text: "", startTime: 0 });
+      must(h.includes("/form"), h);
       await web("bookmark");
-      return h;
+      return h.slice(0, 300);
     });
     await check("Passwords opens over the page", async () => {
       await web("panel", { text: "site" });
@@ -687,6 +704,12 @@ const parts = {
       await sleep(1000);
       return JSON.stringify(await web("bookmarks")).slice(0, 300);
     });
+    await check("a page is kept as a PDF in Files", async () => {
+      await go(`${one}/`);
+      const r = await web("keep", { call: { kind: "pdf" } });
+      must(JSON.stringify(r).includes("href"), r);
+      return r;
+    });
   },
 
   async shield() {
@@ -694,7 +717,7 @@ const parts = {
       const s = await web("shield", { call: { do: "settings" } });
       if (s.stage === "failed") throw new Error(JSON.stringify(s));
       return s.stage === "ready" && s;
-    }, 90));
+    }, 280));
     await check("an advert is stopped and the rest is not", async () => {
       await go(`${one}/ads`);
       const id = await active();
@@ -711,9 +734,17 @@ const parts = {
       const id = await active();
       await sleep(2500);
       const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
-      must(r[1] === "came", r);
+      must(r[0] !== "stopped" && r[1] === "came", r);
       must((await state()).shield.level === 0, (await state()).shield);
       await web("shield", { call: { do: "site", site: "one.test", level: 2, reload: true } });
+      return r;
+    });
+    await check("a machine at home is left alone by itself", async () => {
+      await go(`http://localhost:${SITES}/ads`);
+      const id = await active();
+      const r = await until("answers", () => js(view(id), "window.ad1 && window.ok1 && [window.ad1, window.ok1]"), 20);
+      must(r[0] !== "stopped" && r[1] === "came", r);
+      must((await js(view(id), "getComputedStyle(document.querySelector('#ad')).display")) !== "none", "its place is hidden");
       return r;
     });
     await check("it is ready at once after a restart", async () => {
@@ -739,16 +770,19 @@ const parts = {
       must((await js(page.name, "document.title")) === "Keep new none", await js(page.name, "document.title"));
       return its.map((v) => [v.name, v.url]);
     });
-    await check("⌘W closes it in the end, and nothing of it stays", async () => {
+    await check("it closes, and nothing of it stays", async () => {
       const was = (await views()).filter((v) => v.name.startsWith("private")).length;
+      // The last tab leaves an empty one, as on Windows.
       press("w");
+      await until("empty tab", async () => !(await views()).some((v) => v.url.includes("/keep") && v.window.startsWith("private")));
+      await sleep(500);
+      inApp(`click (first button of (first window whose title contains "rivate") whose subrole is "AXCloseButton")`);
       await until("its end", async () => !(await views()).some((v) => v.name.startsWith("private")), 10);
       return was;
     });
     await check("profiles: another one has its own tabs and cookies", async () => {
       await web("profiles-on", { on: true });
-      const all = await web("profile-add", { text: "Work", kind: "work" });
-      const work = all.list?.find((p) => p.name === "Work") ?? all;
+      const work = { no: await web("profile-add", { text: "Work", kind: "work" }) };
       await web("profile", { id: work.no });
       await until("it", async () => (await state()).profile?.now === work.no);
       const t = await go(`${one}/keep`);
@@ -773,21 +807,16 @@ const parts = {
     });
     await check("it types and presses a button", async () => {
       const t = JSON.stringify(await tool("read"));
-      const at = (what) => Number(new RegExp(`\\[(\\d+)\\][^\\\\]*${what}`).exec(t)?.[1]);
+      const at = (what) => Number(new RegExp(`\\[(\\d+) [^\\[]*${what}`).exec(t)?.[1]);
       console.log("  sees:", t.slice(0, 800));
-      const r = await tool("type", { ref: at("Name"), element: at("Name"), text: "anna" }, { allowed: "one.test" });
-      const p = await tool("click", { ref: at("Send"), element: at("Send") }, { allowed: "one.test" });
+      const r = await tool("type", { target: at("Name"), text: "anna" }, { allowed: "one.test" });
+      const p = await tool("click", { target: at("Send") }, { allowed: "one.test" });
       await until("next page", async () => (await state()).tabs.some((t) => t.url.includes("user=anna")));
       return [r, p].map((r) => JSON.stringify(r).slice(0, 200));
     });
     await check("it looks at a page", async () => {
       const r = JSON.stringify(await tool("look"));
       must(r.length > 3000, r.slice(0, 300));
-    });
-    await check("a page as a PDF", async () => {
-      await go(`${one}/`);
-      const r = await web("keep", { call: { do: "pdf" } }).catch((e) => e.message);
-      return JSON.stringify(r).slice(0, 300);
     });
   },
 };

@@ -187,8 +187,12 @@ async fn keys(app: &Space, id: u32, _: Vec<String>, press: Option<Key>) -> Optio
         Some(Key::Next) => "\"nexttrack\"",
     };
     let v = app.get_webview(&label(id))?;
-    let script = format!("globalThis.promptlyKeys?.({what}) ?? null");
-    evaluate(&v, &script).await.ok()?.as_bool()
+    // In the page's own world: that is where its handlers are.
+    let ask = json!({
+        "expression": format!("globalThis.promptlyKeys?.({what}) ?? null"), "returnByValue": true,
+    });
+    let said = super::cdp(&v, "Runtime.evaluate", ask).await?;
+    said.pointer("/result/value")?.as_bool()
 }
 
 /// Among what plays on this computer, the one with one of these names that is this app's. Presses

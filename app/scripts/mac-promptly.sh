@@ -11,10 +11,15 @@ mkdir -p "$1"
 at="$(cd "$1" && pwd)"
 
 (python -m venv "$at/py" && "$at/py/bin/pip" install -q --disable-pip-version-check -r "$here/backend/requirements.txt") & packages=$!
-HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q postgresql@17 pgvector redis pango >"$at/brew.log" 2>&1 || { tail -20 "$at/brew.log"; exit 1; }
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+get() { brew install -q "$@" >>"$at/brew.log" 2>&1 || { tail -20 "$at/brew.log"; exit 1; }; }
+get pgvector redis pango
+# The newest Postgres that pgvector was made for.
+made="$(ls "$(brew --prefix pgvector)/share" | grep '^postgresql@' | sort -V | tail -1)"
+get "$made"
 wait $packages
 
-pg="$(brew --prefix postgresql@17)/bin"
+pg="$(brew --prefix "$made")/bin"
 "$pg/initdb" -D "$at/db" -U promptly --auth=trust >/dev/null
 "$pg/pg_ctl" -D "$at/db" -o "-p 5433 -k $at" -l "$at/db.log" -w start >/dev/null
 "$pg/createdb" -h 127.0.0.1 -p 5433 -U promptly promptly

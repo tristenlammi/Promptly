@@ -32,6 +32,9 @@ use crate::state::lock;
 
 #[cfg(windows)]
 const NAME: &str = "uBlock Origin Lite";
+/// How long it may take, in seconds. WebKit makes all of its rules anew for each change to its
+/// lists, which is many seconds of work, and a slow Mac does it twice at the first start.
+const MOST: u64 = if cfg!(target_os = "macos") { 300 } else { 60 };
 /// The web view that talks to it, one in each profile. There only while there is something to say.
 const PAGE: &str = "web-shield";
 
@@ -225,7 +228,7 @@ pub async fn run(app: &Space, id: &str, script: &str) -> Result<Value, String> {
         &v,
         "Runtime.evaluate",
         json!({ "expression": script, "awaitPromise": true, "returnByValue": true }),
-        60,
+        MOST,
     )
     .await
     .ok_or("the ad blocker did not answer")?;

@@ -257,6 +257,10 @@ impl Follows for Tab {
         false
     }
 
+    fn left_alone(&self, to: &Url) -> bool {
+        shield::left_alone(&self.app, to)
+    }
+
     fn starts(&self, nav: u64, way: &Way) {
         let (app, id) = (&self.app, self.id);
         if !self.own {
@@ -485,6 +489,10 @@ impl Follows for Popup {
         if let Some(w) = self.app.get_webview_window(&self.window) {
             let _ = w.destroy();
         }
+    }
+
+    fn left_alone(&self, to: &Url) -> bool {
+        shield::left_alone(&self.app, to)
     }
 
     fn trusts(&self, site: &str, print: &dyn Fn() -> Option<String>) -> bool {
