@@ -5,7 +5,7 @@
 //! As on Windows this is a convenience and not what keeps the vault safe: a program that runs as
 //! the person could ask the keychain too. macOS asks them before another one gets the key.
 
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
@@ -41,6 +41,9 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
 
 /// The key for one purpose, made when there is none and `make` says so.
 fn key(purpose: &str, make: bool) -> Result<Zeroizing<Vec<u8>>, String> {
+    // Two at once would each make one, and what the first locked would never open again.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = crate::state::lock(&ONE);
     match passwords::get_generic_password(SERVICE, purpose) {
         Ok(had) if had.len() == 32 => return Ok(Zeroizing::new(had)),
         Ok(_) if !make => return Err("the key in the keychain is not one of ours".into()),

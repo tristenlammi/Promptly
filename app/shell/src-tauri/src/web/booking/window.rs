@@ -474,6 +474,8 @@ pub async fn open_tab(app: &AppHandle, url: Url, front: bool) -> Result<u32, Str
             id: n.last,
             url: url.to_string(),
             loading: true,
+            // On a Mac the empty page is there at once, and looks as if it were the one asked for.
+            going: cfg!(target_os = "macos"),
             ..Tab::default()
         });
         if front || n.front.is_none() {

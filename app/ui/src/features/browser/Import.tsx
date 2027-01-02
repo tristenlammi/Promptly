@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Checkbox, Dialog, SegmentedControl, Spinner, toast } from "@/components/ui";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/keys/chords";
 import type { PpImportPlace, PpImportStep, PpWebState } from "@/lib/shell";
 import { web } from "./store";
 import { closeImport, count, FILE, importing, leftOut, startImport, summary, undoImport, unlockFirst, useImport } from "./importing";
@@ -347,7 +348,7 @@ function Passwords() {
         <li>{then}</li>
         <li>Come back here and press <b className="font-semibold">I have the file</b>. Your vault opens, and you choose the file there.</li>
         <li>
-          <b className="font-semibold">Then delete the file.</b> Anyone who opens it can read every password in it. Empty the Recycle Bin too.
+          <b className="font-semibold">Then delete the file.</b> Anyone who opens it can read every password in it. Empty the {isMac ? "Trash" : "Recycle Bin"} too.
         </li>
       </ol>
     </div>

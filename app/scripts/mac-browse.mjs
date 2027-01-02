@@ -6,7 +6,7 @@
 //
 //   node mac-browse.mjs <Promptly.app> <folder for pictures and the logs> [part…]
 //
-// Needs `127.0.0.1 one.test two.test` in /etc/hosts.
+// Needs `127.0.0.1 one.test two.test 000491b06a.com` in /etc/hosts.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -25,6 +25,9 @@ mkdirSync(seen, { recursive: true });
 const [HOME, SITES, DRIVE] = [8801, 8802, 8803];
 const one = `http://one.test:${SITES}`;
 const two = `http://two.test:${SITES}`;
+/** A host that is on the ad blocker's lists, and leads to this computer here. Many others are given
+ *  an empty stand-in, which a page can't tell from the advert. */
+const ADS = "000491b06a.com";
 
 // ---- what it visits -------------------------------------------------------------------------------
 
@@ -37,8 +40,9 @@ const pages = {
   "/blank": () => html("Blank", "<h1>Opened by a link</h1>"),
   "/popup": () => html("Popup", "<h1>A window of its own</h1><script>if (opener) opener.postMessage('hello from the window', '*')</script>"),
   "/form": () => html("Form", `<form action=/done><input name=user id=user autocomplete=username placeholder=Name><input name=pass type=password id=pass autocomplete=current-password placeholder=Password><textarea id=words></textarea><button id=send>Send</button></form>`),
+  "/ask": () => html("Ask", `<form action=/done><input name=user aria-label=Name placeholder=Name><button>Look up</button></form>`),
   "/done": () => html("Done", "<h1>It was sent</h1>"),
-  "/ads": () => html("Ads", `<h1>A page with adverts</h1><div id=ad class="adsbygoogle ad-banner" style="height:90px;background:red">ADVERT</div><script>const t=(n,u)=>fetch(u,{mode:'no-cors'}).then(()=>window[n]='came',()=>window[n]='stopped');t('ad1','https://googleads.g.doubleclick.net/pagead/id');t('ok1','https://example.com/');</script>`),
+  "/ads": () => html("Ads", `<h1>A page with adverts</h1><div id=ad class="sidebar__ad" style="height:90px;background:red">ADVERT</div><script>const t=(n,u)=>{const i=new Image();i.onload=()=>window[n]='came';i.onerror=()=>window[n]='stopped';i.src=u+'?'+Math.random()};t('ad1','http://${ADS}:${SITES}/icon.png');t('ok1','http://two.test:${SITES}/icon.png');</script>`),
   "/keep": () => html("Keep", "<script>document.title='Keep '+(document.cookie.includes('k=1')?'had':'new')+' '+(localStorage.k||'none');document.cookie='k=1;max-age=99999';localStorage.k='1'</script>"),
   "/media": () => html("Media", `<button id=go style="padding:20px" onclick="play()">Play</button><script>navigator.mediaSession.metadata=new MediaMetadata({title:'A tone',artist:'The test'});navigator.mediaSession.setActionHandler('nexttrack',()=>window.nexted=true);function play(){const r=8000,n=r*40,b=new Uint8Array(44+n),v=new DataView(b.buffer);const s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)b[44+i]=128+60*Math.sin(i/3);window.a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));document.body.append(a);a.play().then(()=>window.plays='yes',e=>window.plays=String(e))}</script>`),
 };
@@ -151,7 +155,7 @@ async function start(more = {}) {
   }), 60);
   door.on("error", () => {});
   answers = createInterface({ input: door })[Symbol.asyncIterator]();
-  await until("page of the app", () => js("main", `document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]').length >= 2`), 60);
+  await until("page of the app", () => js("main", `[...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].some((r) => r.textContent.trim().startsWith("Browser"))`), 60);
   await js("main", `(window.__heard = [], ((d) => { window.dispatchEvent = (e) => { if (e.type.startsWith("pp-shell:")) window.__heard.push([e.type, e.detail]); return d.call(window, e); }; })(window.dispatchEvent), true)`);
   await js("main", `([...document.querySelectorAll('[aria-label="Which side of the app"] [role=radio]')].find((r) => r.textContent.trim().startsWith("Browser")).click(), true)`);
   await until("browser side", async () => (await state()).showing);
@@ -203,7 +207,7 @@ const go = async (url) => {
   await web("go", { id, text: url });
   return until(`page ${url}`, async () => {
     const t = await tab(id);
-    return t && !t.loading && t.url.startsWith(url) && !["", "New tab"].includes(t.title) && t;
+    return t && !t.loading && t.url.startsWith(url) && !["", "New tab"].includes(t.title) && (await js(view(id), "document.readyState === 'complete' && location.href").catch(() => ""))?.startsWith?.(url) && t;
   }, 20);
 };
 
@@ -213,6 +217,11 @@ const results = [];
 async function check(name, f) {
   const t = Date.now();
   try {
+    // What the system asks by itself (devices on the home network) would lie over everything.
+    const over = execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), "allow"], { encoding: "utf8", timeout: 20_000 }).trim();
+    if (over) console.log(`  the system asked: ${over}`);
+  } catch {}
+  try {
     const said = await f();
     results.push([true, name]);
     console.log(`ok      ${name} (${Date.now() - t} ms)${said !== undefined ? `: ${typeof said === "string" ? said : JSON.stringify(said)}` : ""}`.slice(0, 900));
@@ -220,6 +229,7 @@ async function check(name, f) {
     results.push([false, name]);
     console.log(`FAILED  ${name}: ${e.message}`.slice(0, 1500));
     pic(`failed-${results.length}`);
+    console.log("  in front:", JSON.stringify(await ask({ do: "window" }).catch((e) => e.message)));
   }
 }
 const must = (yes, why) => {
@@ -660,7 +670,8 @@ const parts = {
     await check("it is filled from the panel", async () => {
       await web("panel", { text: "site" });
       const on = await panel();
-      await until("the login", async () => (await text(on)).includes("The form"), 20);
+      // The open vault, which the panel showed before, has the login too.
+      await until("the login", () => js(on, `!!document.querySelector('button[aria-label^="Fill"]')`), 20);
       pic("panel-login");
       await click(on, 'button[aria-label^="Fill"]');
       const id = await active();
@@ -681,7 +692,7 @@ const parts = {
       execFileSync("osascript", ["-l", "JavaScript", join(here, "mac-mouse.js"), "click", String(x), String(y)]);
       await until("Passwords over the page", async () => (await state()).panel === "site");
       const on = await panel();
-      await until("the login", async () => (await text(on)).includes("The form"));
+      await until("the login", () => js(on, `!!document.querySelector('button[aria-label^="Fill"]')`));
       await sleep(1200);
       pic("menu-panel");
       await click(on, 'button[aria-label^="Fill"]');
@@ -956,13 +967,19 @@ const parts = {
       must(JSON.stringify(t).includes("Send"), t);
       return t;
     });
+    await check("a button that sends a password is left to the person", async () => {
+      const at = Number(/\[(\d+) button\]/.exec(JSON.stringify(await tool("read")))?.[1]);
+      const r = await tool("click", { target: at }, { allowed: "Send" });
+      must(r.ask?.why === "sign_in", r);
+    });
     await check("it types and presses a button", async () => {
+      await tool("open", { url: `${one}/ask` }, { allowed: "one.test" });
       const t = JSON.stringify(await tool("read"));
       const at = (what) => Number(new RegExp(`\\[(\\d+) [^\\[]*${what}`).exec(t)?.[1]);
       console.log("  sees:", t.slice(0, 800));
       const r = await tool("type", { target: at("Name"), text: "anna" }, { allowed: "one.test" });
-      const p = await tool("click", { target: at("Send") }, { allowed: "one.test" });
-      await until("next page", async () => (await state()).tabs.some((t) => t.url.includes("user=anna")));
+      const p = await tool("click", { target: at("Look up") }, { allowed: "one.test" });
+      await until("next page", async () => (await state()).tabs.some((t) => t.url.includes("user=anna"))).catch((e) => must(false, `${e.message}: ${JSON.stringify([r, p])}`));
       return [r, p].map((r) => JSON.stringify(r).slice(0, 200));
     });
     await check("it looks at a page", async () => {
